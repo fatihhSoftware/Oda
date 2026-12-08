@@ -1,0 +1,560 @@
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const http = require("http");
+const https = require("https");
+const crypto = require("crypto");
+const express = require("express");
+const { WebSocketServer } = require("ws");
+
+const PORT = process.env.PORT || 3000;
+const MAX_PEERS = Number(process.env.MAX_PEERS || 8); // mesh mimarisinde 6-8 kişi idealdir
+const GRACE_MS = Number(process.env.GRACE_MS || 60000); // kopan kişi bu süre içinde geri dönerse aynı oturumdan devam eder
+
+process.on("uncaughtException", (e) => console.error("Beklenmeyen hata:", e));
+process.on("unhandledRejection", (e) =>
+  console.error("Beklenmeyen söz hatası:", e),
+);
+
+/* ================= HTTP ================= */
+const app = express();
+app.use(express.static(path.join(__dirname, "public")));
+
+// TURN bilgileri. Sırayla denenir:
+//  1) Cloudflare Realtime TURN (CF_TURN_KEY_ID + CF_TURN_API_TOKEN): kısa ömürlü kimlik bilgisi üretir
+//  2) TURN_API_URL: sağlayıcının ICE listesi veren adresi
+//  3) TURN_URL + TURN_USER + TURN_PASS: sabit bilgiler
+const noPort53 = (u) => !/:53(\?|$)/.test(String(u)); // 53 numaralı port tarayıcılarda engelli
+const normalize = (list) =>
+  []
+    .concat(list || [])
+    .map((sv) => ({ ...sv, urls: [].concat(sv.urls || []).filter(noPort53) }))
+    .filter((sv) => sv.urls.length);
+
+let cfCache = { at: 0, list: [] };
+async function cloudflareTurn() {
+  const id = process.env.CF_TURN_KEY_ID,
+    token = process.env.CF_TURN_API_TOKEN;
+  if (!id || !token) return null;
+  if (cfCache.list.length && Date.now() - cfCache.at < 6 * 3600 * 1000)
+    return cfCache.list;
+  try {
+    const r = await fetch(
+      `https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/generate-ice-servers`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ ttl: 86400 }),
+      },
+    );
+    const j = await r.json();
+    const list = normalize(j.iceServers);
+    if (list.length) {
+      cfCache = { at: Date.now(), list };
+      return list;
+    }
+    console.error("Cloudflare TURN beklenmeyen yanıt verdi:", r.status);
+  } catch (e) {
+    console.error("Cloudflare TURN hatası:", e.message);
+  }
+  return cfCache.list.length ? cfCache.list : null;
+}
+
+let turnCache = { at: 0, list: [] };
+async function getTurnServers() {
+  const cf = await cloudflareTurn();
+  if (cf) return cf;
+  if (process.env.TURN_API_URL) {
+    if (turnCache.list.length && Date.now() - turnCache.at < 10 * 60 * 1000)
+      return turnCache.list;
+    try {
+      const r = await fetch(process.env.TURN_API_URL);
+      const list = normalize(await r.json());
+      if (list.length) turnCache = { at: Date.now(), list };
+      else console.error("TURN API beklenmeyen yanıt verdi");
+    } catch (e) {
+      console.error("TURN API hatası:", e.message);
+    }
+    return turnCache.list;
+  }
+  if (process.env.TURN_URL) {
+    return [
+      {
+        urls: process.env.TURN_URL.split(",")
+          .map((u) => u.trim())
+          .filter(Boolean),
+        username: process.env.TURN_USER,
+        credential: process.env.TURN_PASS,
+      },
+    ];
+  }
+  return [];
+}
+
+app.get("/api/config", async (req, res) => {
+  const iceServers = [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    ...(await getTurnServers()),
+  ];
+  res.set("Cache-Control", "no-store");
+  res.json({ iceServers, maxPeers: MAX_PEERS });
+});
+
+app.get("/health", (req, res) => res.send("ok"));
+app.get("/r/:room", (req, res) =>
+  res.sendFile(path.join(__dirname, "public", "index.html")),
+);
+
+const useTLS = process.env.SSL_KEY && process.env.SSL_CERT;
+const server = useTLS
+  ? https.createServer(
+      {
+        key: fs.readFileSync(process.env.SSL_KEY),
+        cert: fs.readFileSync(process.env.SSL_CERT),
+      },
+      app,
+    )
+  : http.createServer(app);
+
+/* ================= Oda durumu ================= */
+const wss = new WebSocketServer({
+  server,
+  path: "/ws",
+  maxPayload: 512 * 1024,
+});
+const rooms = new Map(); // roomId -> { id, host, peers: Map, wb }
+
+const isOpen = (ws) => !!ws && ws.readyState === 1;
+const sendWs = (ws, obj) => {
+  if (isOpen(ws)) ws.send(JSON.stringify(obj));
+};
+
+// Bağlantısı geçici kopmuş kişiye giden sinyal ve sohbet mesajları sıraya alınır
+function toPeer(p, obj) {
+  if (isOpen(p.ws)) return p.ws.send(JSON.stringify(obj));
+  if ((obj.type === "signal" || obj.type === "chat") && p.queue.length < 200)
+    p.queue.push(obj);
+}
+const broadcast = (room, obj, exceptId) => {
+  for (const [id, p] of room.peers) if (id !== exceptId) toPeer(p, obj);
+};
+
+const pub = (p) => ({ id: p.id, name: p.name, state: p.state });
+const cleanName = (s) =>
+  String(s || "Misafir")
+    .trim()
+    .slice(0, 40) || "Misafir";
+const bool = (v) => v === true;
+const cleanState = (s = {}) => ({
+  mic: bool(s.mic),
+  cam: bool(s.cam),
+  hand: bool(s.hand),
+  screen: bool(s.screen),
+});
+
+function removePeer(room, peer) {
+  if (!room.peers.has(peer.id) || peer.gone) return;
+  peer.gone = true;
+  clearTimeout(peer.timer);
+  room.peers.delete(peer.id);
+  if (peer.state && peer.state.screen && room.peers.size) clearAnn(room);
+  if (room.peers.size === 0) {
+    rooms.delete(room.id);
+    return;
+  }
+  if (room.host === peer.id) {
+    const online = [...room.peers.values()].find((p) => isOpen(p.ws));
+    room.host = (online || room.peers.values().next().value).id;
+  }
+  broadcast(room, { type: "peer-left", id: peer.id, host: room.host });
+}
+
+/* ---------- Beyaz tahta yardımcıları ---------- */
+const TOOLS = new Set([
+  "pen",
+  "hl",
+  "line",
+  "arrow",
+  "rect",
+  "ellipse",
+  "text",
+]);
+const layerOk = (l) => l === "ann" || /^p\d{1,3}$/.test(String(l)); // p1..p60: tahta sayfaları, ann: ekran üzerindeki kalem
+const brkLeft = (room) => {
+  if (!room.brk) return 0;
+  const left = room.brk.endsAt - Date.now();
+  if (left <= 0) {
+    room.brk = null;
+    return 0;
+  }
+  return left;
+};
+const clearAnn = (room) => {
+  room.wb.layers.set("ann", []);
+  broadcast(room, { type: "wb-clear", layer: "ann" });
+};
+const snapshot = (room) => ({
+  open: room.wb.open,
+  allow: room.wb.allow,
+  page: room.wb.page,
+  pages: room.wb.pages,
+  layers: Object.fromEntries(room.wb.layers),
+});
+function cleanObj(o, by) {
+  if (
+    !o ||
+    typeof o.id !== "string" ||
+    !TOOLS.has(o.t) ||
+    !Array.isArray(o.pts)
+  )
+    return null;
+  const pts = o.pts
+    .slice(0, 4000)
+    .map((p) => [Number(p && p[0]), Number(p && p[1])])
+    .filter((p) => isFinite(p[0]) && isFinite(p[1]));
+  if (!pts.length) return null;
+  return {
+    id: o.id.slice(0, 40),
+    t: o.t,
+    c: /^#[0-9a-fA-F]{6}$/.test(o.c) ? o.c : "#111111",
+    w: Math.min(Math.max(Number(o.w) || 4, 1), 100),
+    pts,
+    text: o.t === "text" ? String(o.text || "").slice(0, 200) : undefined,
+    by,
+  };
+}
+
+/* ================= WebSocket ================= */
+wss.on("connection", (ws) => {
+  let me = null;
+  let room = null;
+
+  ws.isAlive = true;
+  ws.on("pong", () => (ws.isAlive = true));
+  ws.on("error", () => {});
+
+  // basit taşkın koruması: saniyede en fazla 250 mesaj
+  let count = 0;
+  const rl = setInterval(() => (count = 0), 1000);
+
+  function handleJoin(msg) {
+    if (me) return;
+    const roomId = String(msg.room || "")
+      .replace(/[^a-zA-Z0-9_-]/g, "")
+      .slice(0, 64);
+    if (!roomId) return;
+    const state = cleanState(msg.state);
+
+    // 1) Önceki oturuma devam: aynı kimlik + gizli anahtar
+    const rs = msg.resume;
+    if (rs && typeof rs.id === "string" && typeof rs.token === "string") {
+      const r = rooms.get(roomId);
+      const p = r && r.peers.get(rs.id);
+      if (p && !p.gone && p.token === rs.token) {
+        clearTimeout(p.timer);
+        p.timer = null;
+        const old = p.ws;
+        p.ws = ws;
+        if (old && old !== ws) {
+          try {
+            old.terminate();
+          } catch {}
+        }
+        p.name = cleanName(msg.name);
+        p.state = state;
+        me = p;
+        room = r;
+        sendWs(ws, {
+          type: "joined",
+          resumed: true,
+          id: p.id,
+          token: p.token,
+          host: r.host,
+          peers: [...r.peers.values()].filter((x) => x.id !== p.id).map(pub),
+          wb: snapshot(r),
+          brk: brkLeft(r),
+        });
+        const q = p.queue;
+        p.queue = [];
+        q.forEach((o) => sendWs(ws, o));
+        broadcast(r, { type: "state", id: p.id, state: p.state }, p.id);
+        return;
+      }
+    }
+
+    // 2) Yeni katılım
+    let r = rooms.get(roomId);
+    if (r && r.peers.size >= MAX_PEERS) {
+      sendWs(ws, { type: "full", max: MAX_PEERS });
+      return ws.close();
+    }
+    if (!r) {
+      r = {
+        id: roomId,
+        host: null,
+        peers: new Map(),
+        wb: { open: false, allow: false, page: 1, pages: 1, layers: new Map() },
+        brk: null,
+      };
+      rooms.set(roomId, r);
+    }
+    room = r;
+    me = {
+      id: crypto.randomBytes(6).toString("hex"),
+      token: crypto.randomBytes(16).toString("hex"),
+      name: cleanName(msg.name),
+      ws,
+      state,
+      queue: [],
+      timer: null,
+      gone: false,
+    };
+    if (!room.host) room.host = me.id;
+    const others = [...room.peers.values()].map(pub);
+    room.peers.set(me.id, me);
+    sendWs(ws, {
+      type: "joined",
+      id: me.id,
+      token: me.token,
+      host: room.host,
+      peers: others,
+      wb: snapshot(room),
+      brk: brkLeft(room),
+    });
+    broadcast(room, { type: "peer-joined", peer: pub(me) }, me.id);
+  }
+
+  ws.on("message", (raw) => {
+    if (++count > 250) return;
+    let msg;
+    try {
+      msg = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg.type !== "string") return;
+
+    if (msg.type === "ping") return sendWs(ws, { type: "pong" });
+    if (msg.type === "join") return handleJoin(msg);
+    if (!me || !room || me.gone) return;
+
+    const isHost = room.host === me.id;
+    const canDraw = isHost || room.wb.allow;
+    // ekran üzerindeki kalem: öğretmen, ekranı paylaşan kişi veya izin açıksa herkes
+    const canDrawL = (layer) =>
+      layer === "ann" ? isHost || me.state.screen || room.wb.allow : canDraw;
+
+    switch (msg.type) {
+      case "signal": {
+        const target = room.peers.get(msg.to);
+        if (target)
+          toPeer(target, { type: "signal", from: me.id, data: msg.data });
+        break;
+      }
+      case "state": {
+        const prev = me.state;
+        me.state = cleanState(msg.state);
+        broadcast(room, { type: "state", id: me.id, state: me.state }, me.id);
+        if (prev.screen !== me.state.screen) clearAnn(room);
+        break;
+      }
+      case "chat": {
+        const text = String(msg.text || "").slice(0, 2000);
+        if (!text.trim()) break;
+        broadcast(
+          room,
+          { type: "chat", from: me.id, name: me.name, text, ts: Date.now() },
+          me.id,
+        );
+        break;
+      }
+      case "reaction": {
+        broadcast(
+          room,
+          {
+            type: "reaction",
+            id: me.id,
+            emoji: String(msg.emoji || "").slice(0, 8),
+          },
+          me.id,
+        );
+        break;
+      }
+      case "mute-all": {
+        if (isHost) broadcast(room, { type: "force-mute" }, me.id);
+        break;
+      }
+      case "kick": {
+        if (!isHost) break;
+        const target = room.peers.get(msg.to);
+        if (target && target.id !== me.id) {
+          sendWs(target.ws, { type: "kicked" });
+          removePeer(room, target);
+          try {
+            target.ws && target.ws.close();
+          } catch {}
+        }
+        break;
+      }
+      case "wb-open": {
+        if (!isHost) break;
+        room.wb.open = !!msg.open;
+        broadcast(room, { type: "wb-open", open: room.wb.open }, me.id);
+        break;
+      }
+      case "wb-allow": {
+        if (!isHost) break;
+        room.wb.allow = !!msg.allow;
+        broadcast(room, { type: "wb-allow", allow: room.wb.allow }, me.id);
+        break;
+      }
+      case "wb-page": {
+        if (!isHost) break;
+        const pg = Math.min(Math.max(parseInt(msg.page, 10) || 1, 1), 60);
+        room.wb.page = pg;
+        room.wb.pages = Math.max(room.wb.pages, pg);
+        broadcast(
+          room,
+          { type: "wb-page", page: pg, pages: room.wb.pages },
+          me.id,
+        );
+        break;
+      }
+      case "wb-add": {
+        if (!layerOk(msg.layer) || !canDrawL(msg.layer)) break;
+        const obj = cleanObj(msg.obj, me.id);
+        if (!obj) break;
+        const arr = (room.wb.layers.get(msg.layer) || []).filter(
+          (o) => o.id !== obj.id,
+        );
+        if (arr.length >= 5000) break;
+        arr.push(obj);
+        room.wb.layers.set(msg.layer, arr);
+        broadcast(room, { type: "wb-add", layer: msg.layer, obj }, me.id);
+        break;
+      }
+      case "wb-live": {
+        if (!layerOk(msg.layer) || !canDrawL(msg.layer)) break;
+        const obj = cleanObj(msg.obj, me.id);
+        if (obj)
+          broadcast(room, { type: "wb-live", layer: msg.layer, obj }, me.id);
+        break;
+      }
+      case "wb-del": {
+        if (
+          !layerOk(msg.layer) ||
+          !canDrawL(msg.layer) ||
+          !Array.isArray(msg.ids)
+        )
+          break;
+        const ids = new Set(msg.ids.slice(0, 200).map(String));
+        const removed = [];
+        const keep = (room.wb.layers.get(msg.layer) || []).filter((o) => {
+          if (ids.has(o.id) && (isHost || o.by === me.id)) {
+            removed.push(o.id);
+            return false;
+          }
+          return true;
+        });
+        room.wb.layers.set(msg.layer, keep);
+        if (removed.length)
+          broadcast(
+            room,
+            { type: "wb-del", layer: msg.layer, ids: removed },
+            me.id,
+          );
+        break;
+      }
+      case "wb-clear": {
+        if (
+          !layerOk(msg.layer) ||
+          !(isHost || (msg.layer === "ann" && me.state.screen))
+        )
+          break;
+        room.wb.layers.set(msg.layer, []);
+        broadcast(room, { type: "wb-clear", layer: msg.layer }, me.id);
+        break;
+      }
+      case "wb-ptr": {
+        if (!layerOk(msg.layer) || !canDrawL(msg.layer)) break;
+        broadcast(
+          room,
+          {
+            type: "wb-ptr",
+            id: me.id,
+            layer: msg.layer,
+            x: Number(msg.x) || 0,
+            y: Number(msg.y) || 0,
+            off: !!msg.off,
+          },
+          me.id,
+        );
+        break;
+      }
+      case "break-start": {
+        if (!isHost) break;
+        const ms = Math.min(
+          Math.max(Number(msg.ms) || 0, 10000),
+          2 * 60 * 60 * 1000,
+        );
+        room.brk = { endsAt: Date.now() + ms };
+        broadcast(room, { type: "break", ms }, me.id);
+        break;
+      }
+      case "break-end": {
+        if (!isHost) break;
+        room.brk = null;
+        broadcast(room, { type: "break", ms: 0 }, me.id);
+        break;
+      }
+    }
+  });
+
+  ws.on("close", () => {
+    clearInterval(rl);
+    // Soket başka bir bağlantı tarafından devralındıysa veya kişi zaten çıkarıldıysa bir şey yapma
+    if (!me || !room || me.gone || me.ws !== ws) return;
+    me.ws = null;
+    // Kısa bir süre bekle: kişi geri dönerse aynı oturumdan devam eder, kimse "ayrıldı" görmez
+    const peer = me,
+      r = room;
+    peer.timer = setTimeout(() => removePeer(r, peer), GRACE_MS);
+  });
+});
+
+// Sessizce ölen (yarı açık) bağlantıları temizle; aynı zamanda aracı sunucuların boşta kapatmasını önler
+const heartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.isAlive) {
+      ws.terminate();
+      continue;
+    }
+    ws.isAlive = false;
+    try {
+      ws.ping();
+    } catch {}
+  }
+}, 25000);
+
+/* ================= Başlat / kapat ================= */
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`Oda çalışıyor: ${useTLS ? "https" : "http"}://0.0.0.0:${PORT}`);
+});
+
+function shutdown() {
+  console.log("Kapanıyor, istemcilere haber veriliyor…");
+  clearInterval(heartbeat);
+  for (const ws of wss.clients) {
+    try {
+      ws.close(1012, "restart");
+    } catch {}
+  }
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 3000);
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

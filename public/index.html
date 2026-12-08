@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Oda — Görüntülü toplantı</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<!-- ============ GİRİŞ EKRANI ============ -->
+<div id="lobby" class="lobby">
+  <header class="brand"><span class="mark"></span><b>Oda</b></header>
+  <main class="lobby-main">
+    <section class="preview">
+      <div class="preview-frame">
+        <video id="l-video" autoplay playsinline muted></video>
+        <div id="l-off" class="preview-off" hidden>Kamera kapalı</div>
+        <div class="preview-bar">
+          <button id="l-mic" class="rbtn" aria-label="Mikrofon"><span class="ic"></span></button>
+          <button id="l-cam" class="rbtn" aria-label="Kamera"><span class="ic"></span></button>
+          <div class="meter" title="Mikrofon seviyesi"><i id="l-meter"></i></div>
+        </div>
+      </div>
+      <div class="devices">
+        <label>Kamera <select id="sel-video"></select></label>
+        <label>Mikrofon <select id="sel-audio"></select></label>
+        <label id="speaker-wrap">Hoparlör <select id="sel-speaker"></select></label>
+      </div>
+      <p id="l-warn" class="warn" hidden></p>
+    </section>
+
+    <section class="form">
+      <h1>Toplantıya katıl</h1>
+      <label for="name">Adın</label>
+      <input id="name" type="text" maxlength="40" placeholder="Adın Soyadın" autocomplete="name">
+      <label for="room">Oda kodu</label>
+      <div class="row">
+        <input id="room" type="text" maxlength="40" spellcheck="false" autocomplete="off">
+        <button id="new-code" class="ghost" type="button">Yeni kod</button>
+      </div>
+      <button id="join" class="primary" type="button">Toplantıya katıl</button>
+      <p class="hint">Aynı kodu giren herkes aynı odaya girer. Odaya girdikten sonra davet bağlantısını kopyalayıp paylaşabilirsin.</p>
+    </section>
+  </main>
+</div>
+
+<!-- ============ TOPLANTI EKRANI ============ -->
+<div id="meeting" class="meeting" hidden>
+  <header class="topbar">
+    <div class="tb-left">
+      <span class="mark small"></span>
+      <span id="room-label" class="room-label"></span>
+      <button id="copy-link" class="ghost sm" type="button"><span data-i="copy" data-s="16"></span> Bağlantıyı kopyala</button>
+    </div>
+    <div class="tb-mid"><span id="timer" class="timer">00:00</span></div>
+    <div class="tb-right">
+      <span class="chip"><span data-i="users" data-s="15"></span><span id="count">1</span></span>
+      <button id="devbtn" class="iconbtn" type="button" aria-label="Cihaz ayarları" data-i="sliders"></button>
+      <button id="fs" class="iconbtn" type="button" aria-label="Tam ekran" data-i="maximize"></button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner" hidden>
+    <span id="banner-text">Bağlantı koptu, yeniden bağlanılıyor…</span>
+    <button id="banner-retry" class="ghost sm" type="button">Şimdi dene</button>
+  </div>
+
+  <div class="body">
+    <main class="stage">
+      <section id="board" class="board" hidden>
+        <div id="btools" class="btools">
+          <div class="tg">
+            <button class="tb" data-tool="pen" title="Kalem" aria-label="Kalem"><span data-i="pen"></span></button>
+            <button class="tb" data-tool="hl" title="Fosforlu kalem" aria-label="Fosforlu kalem"><span data-i="highlighter"></span></button>
+            <button class="tb" data-tool="eraser" title="Silgi" aria-label="Silgi"><span data-i="eraser"></span></button>
+          </div>
+          <div class="tg">
+            <button class="tb" data-tool="line" title="Çizgi" aria-label="Çizgi"><span data-i="line"></span></button>
+            <button class="tb" data-tool="arrow" title="Ok" aria-label="Ok"><span data-i="arrow"></span></button>
+            <button class="tb" data-tool="rect" title="Dikdörtgen" aria-label="Dikdörtgen"><span data-i="square"></span></button>
+            <button class="tb" data-tool="ellipse" title="Elips" aria-label="Elips"><span data-i="circle"></span></button>
+            <button class="tb" data-tool="text" title="Yazı" aria-label="Yazı"><span data-i="type"></span></button>
+          </div>
+          <div class="tg">
+            <button class="tb" data-tool="laser" title="Lazer işaretçi" aria-label="Lazer işaretçi"><span data-i="pointer"></span></button>
+          </div>
+          <div class="tg">
+            <button class="sw" data-c="#111111" style="--c:#111111" aria-label="Siyah"></button>
+            <button class="sw" data-c="#E5534B" style="--c:#E5534B" aria-label="Kırmızı"></button>
+            <button class="sw" data-c="#2F6FED" style="--c:#2F6FED" aria-label="Mavi"></button>
+            <button class="sw" data-c="#1E9E63" style="--c:#1E9E63" aria-label="Yeşil"></button>
+            <button class="sw" data-c="#F2994A" style="--c:#F2994A" aria-label="Turuncu"></button>
+            <button class="sw" data-c="#8A4FD6" style="--c:#8A4FD6" aria-label="Mor"></button>
+          </div>
+          <div class="tg">
+            <button class="sz" data-s="0" aria-label="İnce"><i style="width:4px;height:4px"></i></button>
+            <button class="sz" data-s="1" aria-label="Orta"><i style="width:8px;height:8px"></i></button>
+            <button class="sz" data-s="2" aria-label="Kalın"><i style="width:13px;height:13px"></i></button>
+          </div>
+          <div class="tg">
+            <button id="b-undo" class="tb" title="Geri al" aria-label="Geri al"><span data-i="undo"></span></button>
+            <button id="b-redo" class="tb" title="Yinele" aria-label="Yinele"><span data-i="redo"></span></button>
+          </div>
+          <span class="spacer"></span>
+          <span id="b-ro" class="ro-note" hidden>Sadece izleme</span>
+          <label id="b-allow-wrap" class="switch" hidden><input id="b-allow" type="checkbox"> Öğrenciler çizebilsin</label>
+          <div class="tg pager boardonly">
+            <button id="b-prev" class="tb" title="Önceki sayfa" aria-label="Önceki sayfa"><span data-i="chev-l"></span></button>
+            <span id="b-page" class="pg">1 / 1</span>
+            <button id="b-next" class="tb" title="Sonraki sayfa" aria-label="Sonraki sayfa"><span data-i="chev-r"></span></button>
+            <button id="b-add" class="tb hostonly" title="Yeni sayfa" aria-label="Yeni sayfa"><span data-i="plus"></span></button>
+          </div>
+          <div class="tg">
+            <button id="b-save" class="tb boardonly" title="PNG olarak kaydet" aria-label="PNG olarak kaydet"><span data-i="download"></span></button>
+            <button id="b-clear" class="tb hostonly" title="Sayfayı temizle" aria-label="Sayfayı temizle"><span data-i="trash"></span></button>
+            <button id="b-annoff" class="tb annonly" title="Kalemi kapat" aria-label="Kalemi kapat"><span data-i="x"></span></button>
+            <button id="b-close" class="tb hostonly boardonly" title="Tahtayı kapat" aria-label="Tahtayı kapat"><span data-i="x"></span></button>
+          </div>
+        </div>
+        <div id="bwrap" class="bwrap">
+          <canvas id="bc" class="bc"></canvas>
+          <input id="btext" class="btext" type="text" maxlength="200" hidden>
+        </div>
+      </section>
+      <div id="grid" class="grid"></div>
+      <div id="annbar" class="annbar" hidden></div>
+      <canvas id="ac" class="ac ro" hidden></canvas>
+      <div id="break" class="break" hidden>
+        <div class="break-card">
+          <div class="b-ico" data-i="coffee" data-s="44"></div>
+          <h2>Mola</h2>
+          <div id="b-time" class="b-time">05:00</div>
+          <p id="b-until" class="b-until"></p>
+          <div class="b-actions">
+            <button id="b-plus" class="ghost hostonly" type="button">+5 dk</button>
+            <button id="b-stop" class="primary hostonly" type="button">Molayı bitir</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <aside id="panel" class="panel" hidden>
+      <div class="panel-head">
+        <div class="tabs">
+          <button id="tab-chat" class="tab on" type="button">Sohbet</button>
+          <button id="tab-people" class="tab" type="button">Katılımcılar</button>
+        </div>
+        <button id="panel-close" class="iconbtn" type="button" aria-label="Kapat" data-i="x"></button>
+      </div>
+      <div id="view-chat" class="view">
+        <div id="msgs" class="msgs"><p class="empty">Henüz mesaj yok. Herkese yazmak için aşağıyı kullan.</p></div>
+        <div class="composer">
+          <input id="chat-in" type="text" maxlength="2000" placeholder="Mesaj yaz" autocomplete="off">
+          <button id="chat-send" class="primary sq" type="button" aria-label="Gönder" data-i="send"></button>
+        </div>
+      </div>
+      <div id="view-people" class="view" hidden>
+        <div id="host-tools" class="host-tools" hidden>
+          <button id="mute-all" class="ghost sm" type="button">Öğrencileri sessize al</button>
+        </div>
+        <ul id="people" class="people"></ul>
+      </div>
+    </aside>
+  </div>
+
+  <div id="react-pop" class="react-pop" hidden></div>
+  <div id="break-pop" class="react-pop break-pop" hidden>
+    <button type="button" data-m="5">5 dk</button>
+    <button type="button" data-m="10">10 dk</button>
+    <button type="button" data-m="15">15 dk</button>
+    <button type="button" data-m="30">30 dk</button>
+    <button type="button" data-m="0">Özel…</button>
+  </div>
+  <div id="dev-pop" class="dev-pop" hidden>
+    <label>Kamera <select id="dsel-video"></select></label>
+    <label>Mikrofon <select id="dsel-audio"></select></label>
+    <label id="dspeaker-wrap">Hoparlör <select id="dsel-speaker"></select></label>
+  </div>
+
+  <footer class="controls">
+    <div class="grp">
+      <button id="c-mic" class="cbtn" type="button"><span class="ic"></span><span class="lb">Mikrofon</span></button>
+      <button id="c-cam" class="cbtn" type="button"><span class="ic"></span><span class="lb">Kamera</span></button>
+    </div>
+    <div class="grp">
+      <button id="c-share" class="cbtn" type="button"><span class="ic" data-i="monitor"></span><span class="lb">Ekran paylaş</span></button>
+      <button id="c-pen" class="cbtn" type="button" hidden><span class="ic" data-i="pen"></span><span class="lb">Kalem</span></button>
+      <button id="c-hand" class="cbtn" type="button"><span class="ic" data-i="hand"></span><span class="lb">El kaldır</span></button>
+      <button id="c-react" class="cbtn" type="button"><span class="ic" data-i="smile"></span><span class="lb">Tepki</span></button>
+      <button id="c-board" class="cbtn" type="button" hidden><span class="ic" data-i="presentation"></span><span class="lb">Beyaz tahta</span></button>
+      <button id="c-break" class="cbtn" type="button" hidden><span class="ic" data-i="coffee"></span><span class="lb">Mola</span></button>
+    </div>
+    <div class="grp">
+      <button id="c-chat" class="cbtn" type="button"><span class="ic" data-i="message"></span><span class="lb">Sohbet</span><span id="badge" class="badge" hidden>0</span></button>
+      <button id="c-people" class="cbtn" type="button"><span class="ic" data-i="users"></span><span class="lb">Katılımcılar</span></button>
+    </div>
+    <button id="c-leave" class="leave" type="button"><span class="ic" data-i="phone-off"></span><span>Ayrıl</span></button>
+  </footer>
+</div>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body>
+</html>
