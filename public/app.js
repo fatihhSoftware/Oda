@@ -1184,6 +1184,7 @@
     S.leaving = true;
     clearInterval(S.hb);
     clearTimeout(S.rt);
+    send({ type: "leave" }); // sunucu hemen çıkarsın, 60 sn beklemesin
     try {
       S.ws && S.ws.close();
     } catch {}

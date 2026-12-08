@@ -427,6 +427,14 @@ wss.on("connection", (ws) => {
         );
         break;
       }
+      case "leave": {
+        // kasıtlı ayrılma: bekleme süresi olmadan hemen çıkar
+        removePeer(room, me);
+        try {
+          ws.close();
+        } catch {}
+        break;
+      }
       case "mute-all": {
         if (isHost) broadcast(room, { type: "force-mute" }, me.id);
         break;
