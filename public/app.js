@@ -1,1438 +1,2212 @@
 (() => {
-'use strict';
+  "use strict";
 
-/* ================= yardımcılar ================= */
-const $ = (s, r = document) => r.querySelector(s);
-const ICONS = {
-  mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>',
-  'mic-off': '<line x1="2" x2="22" y1="2" y2="22"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" x2="12" y1="19" y2="22"/>',
-  video: '<path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/>',
-  'video-off': '<path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><path d="m2 2 20 20"/>',
-  monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
-  hand: '<path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
-  smile: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/>',
-  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
-  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
-  'phone-off': '<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="22" x2="2" y1="2" y2="22"/>',
-  copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
-  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
-  send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
-  pin: '<line x1="12" x2="12" y1="17" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>',
-  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
-  highlighter: '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
-  eraser: '<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>',
-  line: '<path d="M5 19 19 5"/>',
-  arrow: '<path d="M7 17 17 7"/><path d="M7 7h10v10"/>',
-  square: '<rect width="18" height="18" x="3" y="3" rx="2"/>',
-  circle: '<circle cx="12" cy="12" r="10"/>',
-  type: '<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/>',
-  pointer: '<path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/>',
-  undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
-  redo: '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/>',
-  trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
-  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
-  'chev-l': '<path d="m15 18-6-6 6-6"/>',
-  'chev-r': '<path d="m9 18 6-6-6-6"/>',
-  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
-  presentation: '<path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5"/>',
-  coffee: '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/>',
-  sliders: '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
-  maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
-};
-const icon = (n, s = 20) =>
-  `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
-document.querySelectorAll('[data-i]').forEach((el) => (el.innerHTML = icon(el.dataset.i, +el.dataset.s || 20)));
-
-const initials = (n) => (n.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('') || '?').toUpperCase();
-const hue = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
-const avatarColor = (s) => `hsl(${hue(s)} 38% 40%)`;
-const stopStream = (s) => s && s.getTracks().forEach((t) => t.stop());
-
-function toast(text) {
-  const t = document.createElement('div');
-  t.className = 'toast';
-  t.textContent = text;
-  $('#toasts').append(t);
-  setTimeout(() => t.remove(), 3200);
-}
-
-/* ================= durum ================= */
-const S = {
-  ws: null, id: null, token: null, host: null, name: '', room: '', ice: [],
-  joined: false, retry: 0, rt: null, hb: null, lastPong: 0, annMode: false, brk: null,
-  localStream: null, screenStream: null,
-  mic: true, cam: true, hand: false, sharing: false,
-  hasAudio: false, hasVideo: false,
-  devices: { audio: '', video: '', speaker: '' },
-  peers: new Map(),       // id -> peer
-  tiles: new Map(),       // 'me' | id -> { el, video }
-  pinned: null, started: 0,
-  wb: { open: false, allow: false, page: 1, pages: 1, layers: {}, live: new Map(), lasers: new Map(),
-        tool: 'pen', color: '#111111', size: 1, undo: [], redo: [], cur: null, curSf: null, erasing: false, lasering: false }, unread: 0, tab: 'chat', leaving: false,
-};
-const REACTIONS = ['👍', '👏', '❤️', '😂', '🎉', '😮'];
-
-/* ================= ses seviyesi (konuşan kişi) ================= */
-let ac = null;
-const meters = new Map(); // id -> { an, buf, last }
-function ctx() {
-  if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
-  return ac;
-}
-function watch(id, stream) {
-  try {
-    if (!stream.getAudioTracks().length) return;
-    const an = ctx().createAnalyser();
-    an.fftSize = 512;
-    ctx().createMediaStreamSource(stream).connect(an);
-    meters.set(id, { an, buf: new Uint8Array(an.fftSize), last: 0 });
-  } catch (e) { console.warn('ses ölçer', e); }
-}
-function level(m) {
-  m.an.getByteTimeDomainData(m.buf);
-  let sum = 0;
-  for (const v of m.buf) { const d = (v - 128) / 128; sum += d * d; }
-  return Math.sqrt(sum / m.buf.length);
-}
-setInterval(() => {
-  const now = Date.now();
-  const lob = meters.get('lobby');
-  if (lob && !$('#lobby').hidden) {
-    $('#l-meter').style.width = Math.min(100, level(lob) * 400) + '%';
-  }
-  for (const [id, m] of meters) {
-    if (id === 'lobby') continue;
-    const l = level(m);
-    const active = id === 'me' ? S.mic && S.hasAudio : !!(S.peers.get(id) && S.peers.get(id).state.mic);
-    if (l > 0.025 && active) m.last = now;
-    const t = S.tiles.get(id);
-    if (t) t.el.classList.toggle('speaking', now - m.last < 450);
-  }
-}, 120);
-document.addEventListener('pointerdown', () => ac && ac.state === 'suspended' && ac.resume(), { once: false });
-
-/* ================= giriş ekranı ================= */
-const rand = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
-const newCode = () => `${rand(3)}-${rand(4)}-${rand(3)}`;
-const urlRoom = (location.pathname.match(/^\/r\/([\w-]+)/) || [])[1];
-$('#room').value = urlRoom || newCode();
-$('#name').value = localStorage.getItem('oda-name') || '';
-$('#new-code').onclick = () => ($('#room').value = newCode());
-if (!('setSinkId' in HTMLMediaElement.prototype)) $('#speaker-wrap').hidden = true;
-
-function warn(text) {
-  const w = $('#l-warn');
-  w.textContent = text;
-  w.hidden = !text;
-}
-
-async function refreshDevices() {
-  const list = await navigator.mediaDevices.enumerateDevices();
-  const fill = (sel, kind, current, label) => {
-    const items = list.filter((d) => d.kind === kind);
-    sel.innerHTML = '';
-    if (!items.length) { sel.add(new Option('Bulunamadı', '')); sel.disabled = true; return; }
-    sel.disabled = false;
-    items.forEach((d, i) => sel.add(new Option(d.label || `${label} ${i + 1}`, d.deviceId)));
-    sel.value = items.some((d) => d.deviceId === current) ? current : items[0].deviceId;
+  /* ================= yardımcılar ================= */
+  const $ = (s, r = document) => r.querySelector(s);
+  const ICONS = {
+    mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>',
+    "mic-off":
+      '<line x1="2" x2="22" y1="2" y2="22"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" x2="12" y1="19" y2="22"/>',
+    video:
+      '<path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/>',
+    "video-off":
+      '<path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><path d="m2 2 20 20"/>',
+    monitor:
+      '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+    hand: '<path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
+    smile:
+      '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/>',
+    message:
+      '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    users:
+      '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    "phone-off":
+      '<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="22" x2="2" y1="2" y2="22"/>',
+    copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+    pin: '<line x1="12" x2="12" y1="17" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>',
+    pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+    highlighter:
+      '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
+    eraser:
+      '<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>',
+    line: '<path d="M5 19 19 5"/>',
+    arrow: '<path d="M7 17 17 7"/><path d="M7 7h10v10"/>',
+    square: '<rect width="18" height="18" x="3" y="3" rx="2"/>',
+    circle: '<circle cx="12" cy="12" r="10"/>',
+    type: '<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/>',
+    pointer:
+      '<path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/>',
+    undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
+    redo: '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/>',
+    trash:
+      '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+    download:
+      '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+    "chev-l": '<path d="m15 18-6-6 6-6"/>',
+    "chev-r": '<path d="m9 18 6-6-6-6"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    presentation:
+      '<path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5"/>',
+    coffee:
+      '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/>',
+    sliders:
+      '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
+    maximize:
+      '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
   };
-  fill($('#sel-video'), 'videoinput', S.devices.video, 'Kamera');
-  fill($('#sel-audio'), 'audioinput', S.devices.audio, 'Mikrofon');
-  fill($('#sel-speaker'), 'audiooutput', S.devices.speaker, 'Hoparlör');
-}
+  const icon = (n, s = 20) =>
+    `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+  document
+    .querySelectorAll("[data-i]")
+    .forEach((el) => (el.innerHTML = icon(el.dataset.i, +el.dataset.s || 20)));
 
-async function startMedia() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    warn('Kamera ve mikrofon için sayfayı localhost veya HTTPS üzerinden açmalısın.');
-    S.localStream = new MediaStream();
-    applyToggles();
-    return;
-  }
-  stopStream(S.localStream);
-  meters.delete('lobby');
-  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-  if (S.devices.audio) audio.deviceId = { exact: S.devices.audio };
-  const video = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
-  if (S.devices.video) video.deviceId = { exact: S.devices.video };
-
-  let stream = null;
-  for (const c of [{ audio, video }, { audio, video: false }, { audio: false, video }]) {
-    try { stream = await navigator.mediaDevices.getUserMedia(c); break; } catch (e) { /* sıradakini dene */ }
-  }
-  warn(stream ? '' : 'Kamera veya mikrofona erişilemedi. Tarayıcı izinlerini kontrol et; yine de katılabilirsin.');
-  S.localStream = stream || new MediaStream();
-
-  const a = S.localStream.getAudioTracks()[0], v = S.localStream.getVideoTracks()[0];
-  if (a) S.devices.audio = a.getSettings().deviceId || S.devices.audio;
-  if (v) S.devices.video = v.getSettings().deviceId || S.devices.video;
-  applyToggles();
-  await refreshDevices();
-  $('#l-video').srcObject = S.localStream;
-  watch('lobby', S.localStream);
-}
-
-function applyToggles() {
-  const a = S.localStream.getAudioTracks(), v = S.localStream.getVideoTracks();
-  S.hasAudio = a.length > 0;
-  S.hasVideo = v.length > 0;
-  a.forEach((t) => (t.enabled = S.mic));
-  v.forEach((t) => (t.enabled = S.cam));
-  refreshControls();
-}
-
-$('#sel-video').onchange = (e) => { S.devices.video = e.target.value; startMedia(); };
-$('#sel-audio').onchange = (e) => { S.devices.audio = e.target.value; startMedia(); };
-$('#sel-speaker').onchange = (e) => {
-  S.devices.speaker = e.target.value;
-  S.tiles.forEach((t, id) => id !== 'me' && t.video.setSinkId && t.video.setSinkId(S.devices.speaker).catch(() => {}));
-};
-
-const myState = () => ({ mic: S.mic && S.hasAudio, cam: S.cam && S.hasVideo, hand: S.hand, screen: S.sharing });
-const sendState = () => send({ type: 'state', state: myState() });
-
-function paint(btn, name, off) {
-  if (!btn) return;
-  btn.classList.toggle('off', off);
-  btn.querySelector('.ic').innerHTML = icon(name);
-}
-function refreshControls() {
-  const st = myState();
-  for (const id of ['l-mic', 'c-mic']) paint($('#' + id), st.mic ? 'mic' : 'mic-off', !st.mic);
-  for (const id of ['l-cam', 'c-cam']) paint($('#' + id), st.cam ? 'video' : 'video-off', !st.cam);
-  $('#l-off').hidden = st.cam;
-  $('#c-share').classList.toggle('active', S.sharing);
-  $('#c-share .lb').textContent = S.sharing ? 'Paylaşımı durdur' : 'Ekran paylaş';
-  $('#c-hand').classList.toggle('active', S.hand);
-  $('#c-hand .lb').textContent = S.hand ? 'Eli indir' : 'El kaldır';
-  $('#c-chat').classList.toggle('active', !$('#panel').hidden && S.tab === 'chat');
-  $('#c-people').classList.toggle('active', !$('#panel').hidden && S.tab === 'people');
-  if (S.tiles.has('me')) updateTile('me');
-}
-
-function toggleMic() {
-  if (!S.hasAudio) return toast('Mikrofon bulunamadı');
-  S.mic = !S.mic;
-  applyToggles();
-  if (S.ws) sendState();
-  renderPeople();
-}
-function toggleCam() {
-  if (!S.hasVideo) return toast('Kamera bulunamadı');
-  S.cam = !S.cam;
-  applyToggles();
-  if (S.ws) sendState();
-  renderPeople();
-}
-$('#l-mic').onclick = toggleMic;
-$('#l-cam').onclick = toggleCam;
-$('#c-mic').onclick = toggleMic;
-$('#c-cam').onclick = toggleCam;
-
-/* ================= bağlantı ================= */
-const send = (obj) => {
-  if (S.ws && S.ws.readyState === 1) { S.ws.send(JSON.stringify(obj)); return true; }
-  return false;
-};
-const wsUrl = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
-
-async function loadIce() {
-  try {
-    const r = await fetch('/api/config', { cache: 'no-store' });
-    const j = await r.json();
-    if (Array.isArray(j.iceServers) && j.iceServers.length) S.ice = j.iceServers;
-  } catch { if (!S.ice.length) S.ice = [{ urls: 'stun:stun.l.google.com:19302' }]; }
-}
-
-$('#join').onclick = async () => {
-  const room = $('#room').value.trim().replace(/[^a-zA-Z0-9_-]/g, '');
-  if (!room) return $('#room').focus();
-  S.room = room;
-  S.name = $('#name').value.trim() || 'Misafir';
-  localStorage.setItem('oda-name', S.name);
-  if (ac) ac.resume();
-  $('#join').disabled = true;
-  await loadIce();
-  connect();
-};
-
-/* ---- bağlantı: otomatik yeniden bağlanma, oturuma devam, kalp atışı ---- */
-function connect() {
-  clearTimeout(S.rt); S.rt = null;
-  if (S.ws) { S.ws.onclose = null; S.ws.onmessage = null; try { S.ws.close(); } catch {} }
-  const ws = new WebSocket(wsUrl());
-  S.ws = ws;
-  ws.onopen = () => {
-    send({
-      type: 'join', room: S.room, name: S.name, state: myState(),
-      resume: S.id ? { id: S.id, token: S.token } : undefined,   // varsa eski oturuma devam et
-    });
+  const initials = (n) =>
+    (
+      n
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((w) => w[0])
+        .join("") || "?"
+    ).toUpperCase();
+  const hue = (s) => {
+    let h = 0;
+    for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360;
+    return h;
   };
-  ws.onmessage = (e) => {
-    S.lastPong = Date.now();
-    let m; try { m = JSON.parse(e.data); } catch { return; }
-    onMessage(m);
+  const avatarColor = (s) => `hsl(${hue(s)} 38% 40%)`;
+  const stopStream = (s) => s && s.getTracks().forEach((t) => t.stop());
+
+  function toast(text) {
+    const t = document.createElement("div");
+    t.className = "toast";
+    t.textContent = text;
+    $("#toasts").append(t);
+    setTimeout(() => t.remove(), 3200);
+  }
+
+  /* ================= durum ================= */
+  const S = {
+    ws: null,
+    id: null,
+    token: null,
+    host: null,
+    name: "",
+    room: "",
+    ice: [],
+    joined: false,
+    retry: 0,
+    rt: null,
+    hb: null,
+    lastPong: 0,
+    annMode: false,
+    brk: null,
+    localStream: null,
+    screenStream: null,
+    mic: true,
+    cam: true,
+    hand: false,
+    sharing: false,
+    hasAudio: false,
+    hasVideo: false,
+    devices: { audio: "", video: "", speaker: "" },
+    peers: new Map(), // id -> peer
+    tiles: new Map(), // 'me' | id -> { el, video }
+    pinned: null,
+    started: 0,
+    wb: {
+      open: false,
+      allow: false,
+      page: 1,
+      pages: 1,
+      layers: {},
+      live: new Map(),
+      lasers: new Map(),
+      tool: "pen",
+      color: "#111111",
+      size: 1,
+      undo: [],
+      redo: [],
+      cur: null,
+      curSf: null,
+      erasing: false,
+      lasering: false,
+    },
+    unread: 0,
+    tab: "chat",
+    leaving: false,
   };
-  ws.onclose = () => { if (S.ws === ws) onDisconnect(); };
-  ws.onerror = () => {};
-}
+  const REACTIONS = ["👍", "👏", "❤️", "😂", "🎉", "😮"];
 
-function onDisconnect() {
-  clearInterval(S.hb);
-  if (S.leaving) return;
-  if (!S.joined) { $('#join').disabled = false; return; }        // henüz girmemişti
-  if (S.rt) return;                                              // zaten yeniden deneme planlı
-  showBanner('Bağlantı koptu, yeniden bağlanılıyor…');
-  const delay = Math.min(800 * 2 ** S.retry, 8000) + Math.random() * 400;
-  S.retry++;
-  S.rt = setTimeout(async () => { await loadIce(); connect(); }, delay);
-}
-
-function dropSocket() {                                          // yarı açık (sessizce ölmüş) soketi at
-  const w = S.ws;
-  S.ws = null;
-  if (w) { w.onclose = null; w.onmessage = null; try { w.close(); } catch {} }
-  onDisconnect();
-}
-
-function startHeartbeat() {
-  clearInterval(S.hb);
-  S.lastPong = Date.now();
-  S.hb = setInterval(() => {
-    if (!S.ws || S.ws.readyState !== 1) return;
-    send({ type: 'ping' });
-    if (!document.hidden && Date.now() - S.lastPong > 45000) dropSocket();
-  }, 15000);
-}
-
-function reconnectNow() {
-  if (!S.joined || S.leaving) return;
-  if (S.ws && S.ws.readyState === 1) {                           // açık görünüyor: gerçekten canlı mı?
-    const t = Date.now();
-    send({ type: 'ping' });
-    setTimeout(() => { if (S.lastPong < t && S.ws && S.ws.readyState === 1) dropSocket(); }, 5000);
-    return;
+  /* ================= ses seviyesi (konuşan kişi) ================= */
+  let ac = null;
+  const meters = new Map(); // id -> { an, buf, last }
+  function ctx() {
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    return ac;
   }
-  if (S.ws && S.ws.readyState === 0) return;                     // bağlanıyor
-  clearTimeout(S.rt); S.rt = null; S.retry = 0;
-  loadIce().then(connect);
-}
-
-function showBanner(text) { $('#banner-text').textContent = text; $('#banner').hidden = false; }
-function hideBanner() { $('#banner').hidden = true; }
-$('#banner-retry').onclick = reconnectNow;
-window.addEventListener('online', reconnectNow);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) return;
-  reconnectNow();
-  S.peers.forEach((p) => { if (['disconnected', 'failed'].includes(p.pc.connectionState)) p.pc.restartIce(); });
-});
-
-function onJoined(m) {
-  const first = !S.joined, same = S.id === m.id;
-  S.retry = 0;
-  hideBanner();
-  if (!first && !same) {                                         // sunucu oturumu tanımadı (yeniden başlamış olabilir)
-    [...S.peers.keys()].forEach((id) => removePeer(id));
-    S.pinned = null;
-  }
-  S.id = m.id; S.token = m.token; S.host = m.host;
-  S.joined = true;
-  if (first) enterMeeting();
-
-  const ids = new Set(m.peers.map((p) => p.id));
-  [...S.peers.keys()].forEach((id) => { if (!ids.has(id)) removePeer(id); });
-  m.peers.forEach((p) => {
-    const ex = S.peers.get(p.id);
-    if (ex) {
-      ex.name = p.name; ex.state = p.state || {};
-      updateTile(p.id);
-      if (['failed', 'disconnected'].includes(ex.pc.connectionState)) ex.pc.restartIce();
-    } else addPeer(p);
-  });
-  initBoard(m.wb);
-  setBreak(m.brk || 0, true);
-  startHeartbeat();
-  if (!first) { toast('Bağlantı yeniden kuruldu'); sendState(); }
-  updateAllTiles(); layout(); renderPeople();
-}
-
-$('#room').addEventListener('keydown', (e) => e.key === 'Enter' && $('#join').click());
-$('#name').addEventListener('keydown', (e) => e.key === 'Enter' && $('#join').click());
-
-function onMessage(m) {
-  switch (m.type) {
-    case 'joined': onJoined(m); break;
-    case 'pong': break;
-    case 'break': setBreak(m.ms); break;
-    case 'peer-joined':
-      addPeer(m.peer);
-      toast(`${m.peer.name} katıldı`);
-      sysMsg(`${m.peer.name} katıldı`);
-      layout(); renderPeople();
-      break;
-    case 'peer-left': {
-      const p = S.peers.get(m.id);
-      if (p) { toast(`${p.name} ayrıldı`); sysMsg(`${p.name} ayrıldı`); }
-      removePeer(m.id);
-      S.host = m.host;
-      layout(); renderPeople(); updateAllTiles(); updateBoardUI(); redraw();
-      break;
+  function watch(id, stream) {
+    try {
+      if (!stream.getAudioTracks().length) return;
+      const an = ctx().createAnalyser();
+      an.fftSize = 512;
+      ctx().createMediaStreamSource(stream).connect(an);
+      meters.set(id, { an, buf: new Uint8Array(an.fftSize), last: 0 });
+    } catch (e) {
+      console.warn("ses ölçer", e);
     }
-    case 'signal': onSignal(m.from, m.data); break;
-    case 'state': {
-      const p = S.peers.get(m.id);
-      if (!p) break;
-      if (!p.state.hand && m.state.hand) toast(`${p.name} elini kaldırdı`);
-      p.state = m.state;
-      updateTile(m.id); layout(); renderPeople();
-      break;
-    }
-    case 'chat': chatMsg(m.name, m.text, false); break;
-    case 'reaction': floatReaction(m.id, m.emoji); break;
-    case 'force-mute':
-      if (S.mic) { S.mic = false; applyToggles(); sendState(); renderPeople(); toast('Öğretmen herkesi sessize aldı'); }
-      break;
-    case 'kicked':
-      alert('Öğretmen seni toplantıdan çıkardı.');
-      leave();
-      break;
-    case 'full':
-      alert('Bu oda dolu.');
-      $('#join').disabled = false;
-      break;
-    default:
-      if (String(m.type).startsWith('wb-')) wbMessage(m);
   }
-}
-
-/* ================= toplantı ekranı ================= */
-function enterMeeting() {
-  $('#lobby').hidden = true;
-  $('#meeting').hidden = false;
-  $('#l-video').srcObject = null;
-  meters.delete('lobby');
-  $('#room-label').textContent = S.room;
-  makeTile('me', S.name, true);
-  S.tiles.get('me').video.srcObject = S.localStream;
-  watch('me', S.localStream);
-  S.started = Date.now();
+  function level(m) {
+    m.an.getByteTimeDomainData(m.buf);
+    let sum = 0;
+    for (const v of m.buf) {
+      const d = (v - 128) / 128;
+      sum += d * d;
+    }
+    return Math.sqrt(sum / m.buf.length);
+  }
   setInterval(() => {
-    const s = Math.floor((Date.now() - S.started) / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-    const pad = (n) => String(n).padStart(2, '0');
-    $('#timer').textContent = (h ? h + ':' : '') + pad(m) + ':' + pad(s % 60);
-  }, 1000);
-  refreshControls();
-}
+    const now = Date.now();
+    const lob = meters.get("lobby");
+    if (lob && !$("#lobby").hidden) {
+      $("#l-meter").style.width = Math.min(100, level(lob) * 400) + "%";
+    }
+    for (const [id, m] of meters) {
+      if (id === "lobby") continue;
+      const l = level(m);
+      const active =
+        id === "me"
+          ? S.mic && S.hasAudio
+          : !!(S.peers.get(id) && S.peers.get(id).state.mic);
+      if (l > 0.025 && active) m.last = now;
+      const t = S.tiles.get(id);
+      if (t) t.el.classList.toggle("speaking", now - m.last < 450);
+    }
+  }, 120);
+  document.addEventListener(
+    "pointerdown",
+    () => ac && ac.state === "suspended" && ac.resume(),
+    { once: false },
+  );
 
-function makeTile(id, name, isLocal) {
-  const el = document.createElement('div');
-  el.className = 'tile' + (isLocal ? ' local' : '') + (isLocal ? '' : ' connecting');
-  el.innerHTML = `
+  /* ================= giriş ekranı ================= */
+  const rand = (n) =>
+    Array.from(
+      crypto.getRandomValues(new Uint8Array(n)),
+      (b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32],
+    ).join("");
+  const newCode = () => `${rand(3)}-${rand(4)}-${rand(3)}`;
+  const urlRoom = (location.pathname.match(/^\/r\/([\w-]+)/) || [])[1];
+  $("#room").value = urlRoom || newCode();
+  $("#name").value = localStorage.getItem("oda-name") || "";
+  $("#new-code").onclick = () => ($("#room").value = newCode());
+  if (!("setSinkId" in HTMLMediaElement.prototype))
+    $("#speaker-wrap").hidden = true;
+
+  function warn(text) {
+    const w = $("#l-warn");
+    w.textContent = text;
+    w.hidden = !text;
+  }
+
+  async function refreshDevices() {
+    const list = await navigator.mediaDevices.enumerateDevices();
+    const fill = (sel, kind, current, label) => {
+      const items = list.filter((d) => d.kind === kind);
+      sel.innerHTML = "";
+      if (!items.length) {
+        sel.add(new Option("Bulunamadı", ""));
+        sel.disabled = true;
+        return;
+      }
+      sel.disabled = false;
+      items.forEach((d, i) =>
+        sel.add(new Option(d.label || `${label} ${i + 1}`, d.deviceId)),
+      );
+      sel.value = items.some((d) => d.deviceId === current)
+        ? current
+        : items[0].deviceId;
+    };
+    fill($("#sel-video"), "videoinput", S.devices.video, "Kamera");
+    fill($("#sel-audio"), "audioinput", S.devices.audio, "Mikrofon");
+    fill($("#sel-speaker"), "audiooutput", S.devices.speaker, "Hoparlör");
+  }
+
+  async function startMedia() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      warn(
+        "Kamera ve mikrofon için sayfayı localhost veya HTTPS üzerinden açmalısın.",
+      );
+      S.localStream = new MediaStream();
+      applyToggles();
+      return;
+    }
+    stopStream(S.localStream);
+    meters.delete("lobby");
+    const audio = {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    };
+    if (S.devices.audio) audio.deviceId = { exact: S.devices.audio };
+    const video = {
+      width: { ideal: 1280 },
+      height: { ideal: 720 },
+      frameRate: { ideal: 30 },
+    };
+    if (S.devices.video) video.deviceId = { exact: S.devices.video };
+
+    let stream = null;
+    for (const c of [
+      { audio, video },
+      { audio, video: false },
+      { audio: false, video },
+    ]) {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(c);
+        break;
+      } catch (e) {
+        /* sıradakini dene */
+      }
+    }
+    warn(
+      stream
+        ? ""
+        : "Kamera veya mikrofona erişilemedi. Tarayıcı izinlerini kontrol et; yine de katılabilirsin.",
+    );
+    S.localStream = stream || new MediaStream();
+
+    const a = S.localStream.getAudioTracks()[0],
+      v = S.localStream.getVideoTracks()[0];
+    if (a) S.devices.audio = a.getSettings().deviceId || S.devices.audio;
+    if (v) S.devices.video = v.getSettings().deviceId || S.devices.video;
+    applyToggles();
+    await refreshDevices();
+    $("#l-video").srcObject = S.localStream;
+    watch("lobby", S.localStream);
+  }
+
+  function applyToggles() {
+    const a = S.localStream.getAudioTracks(),
+      v = S.localStream.getVideoTracks();
+    S.hasAudio = a.length > 0;
+    S.hasVideo = v.length > 0;
+    a.forEach((t) => (t.enabled = S.mic));
+    v.forEach((t) => (t.enabled = S.cam));
+    refreshControls();
+  }
+
+  $("#sel-video").onchange = (e) => {
+    S.devices.video = e.target.value;
+    startMedia();
+  };
+  $("#sel-audio").onchange = (e) => {
+    S.devices.audio = e.target.value;
+    startMedia();
+  };
+  $("#sel-speaker").onchange = (e) => {
+    S.devices.speaker = e.target.value;
+    S.tiles.forEach(
+      (t, id) =>
+        id !== "me" &&
+        t.video.setSinkId &&
+        t.video.setSinkId(S.devices.speaker).catch(() => {}),
+    );
+  };
+
+  const myState = () => ({
+    mic: S.mic && S.hasAudio,
+    cam: S.cam && S.hasVideo,
+    hand: S.hand,
+    screen: S.sharing,
+  });
+  const sendState = () => send({ type: "state", state: myState() });
+
+  function paint(btn, name, off) {
+    if (!btn) return;
+    btn.classList.toggle("off", off);
+    btn.querySelector(".ic").innerHTML = icon(name);
+  }
+  function refreshControls() {
+    const st = myState();
+    for (const id of ["l-mic", "c-mic"])
+      paint($("#" + id), st.mic ? "mic" : "mic-off", !st.mic);
+    for (const id of ["l-cam", "c-cam"])
+      paint($("#" + id), st.cam ? "video" : "video-off", !st.cam);
+    $("#l-off").hidden = st.cam;
+    $("#c-share").classList.toggle("active", S.sharing);
+    $("#c-share .lb").textContent = S.sharing
+      ? "Paylaşımı durdur"
+      : "Ekran paylaş";
+    $("#c-hand").classList.toggle("active", S.hand);
+    $("#c-hand .lb").textContent = S.hand ? "Eli indir" : "El kaldır";
+    $("#c-chat").classList.toggle(
+      "active",
+      !$("#panel").hidden && S.tab === "chat",
+    );
+    $("#c-people").classList.toggle(
+      "active",
+      !$("#panel").hidden && S.tab === "people",
+    );
+    if (S.tiles.has("me")) updateTile("me");
+  }
+
+  function toggleMic() {
+    if (!S.hasAudio) return toast("Mikrofon bulunamadı");
+    S.mic = !S.mic;
+    applyToggles();
+    if (S.ws) sendState();
+    renderPeople();
+  }
+  function toggleCam() {
+    if (!S.hasVideo) return toast("Kamera bulunamadı");
+    S.cam = !S.cam;
+    applyToggles();
+    if (S.ws) sendState();
+    renderPeople();
+  }
+  $("#l-mic").onclick = toggleMic;
+  $("#l-cam").onclick = toggleCam;
+  $("#c-mic").onclick = toggleMic;
+  $("#c-cam").onclick = toggleCam;
+
+  /* ================= bağlantı ================= */
+  const send = (obj) => {
+    if (S.ws && S.ws.readyState === 1) {
+      S.ws.send(JSON.stringify(obj));
+      return true;
+    }
+    return false;
+  };
+  const wsUrl = () =>
+    `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
+
+  async function loadIce() {
+    try {
+      const r = await fetch("/api/config", { cache: "no-store" });
+      const j = await r.json();
+      if (Array.isArray(j.iceServers) && j.iceServers.length)
+        S.ice = j.iceServers;
+    } catch {
+      if (!S.ice.length) S.ice = [{ urls: "stun:stun.l.google.com:19302" }];
+    }
+  }
+
+  $("#join").onclick = async () => {
+    const room = $("#room")
+      .value.trim()
+      .replace(/[^a-zA-Z0-9_-]/g, "");
+    if (!room) return $("#room").focus();
+    S.room = room;
+    S.name = $("#name").value.trim() || "Misafir";
+    S.key = $("#key").value.trim();
+    localStorage.setItem("oda-name", S.name);
+    if (ac) ac.resume();
+    $("#join").disabled = true;
+    await loadIce();
+    connect();
+  };
+
+  /* ---- bağlantı: otomatik yeniden bağlanma, oturuma devam, kalp atışı ---- */
+  function connect() {
+    clearTimeout(S.rt);
+    S.rt = null;
+    if (S.ws) {
+      S.ws.onclose = null;
+      S.ws.onmessage = null;
+      try {
+        S.ws.close();
+      } catch {}
+    }
+    const ws = new WebSocket(wsUrl());
+    S.ws = ws;
+    ws.onopen = () => {
+      send({
+        type: "join",
+        room: S.room,
+        name: S.name,
+        key: S.key,
+        state: myState(),
+        resume: S.id ? { id: S.id, token: S.token } : undefined, // varsa eski oturuma devam et
+      });
+    };
+    ws.onmessage = (e) => {
+      S.lastPong = Date.now();
+      let m;
+      try {
+        m = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+      onMessage(m);
+    };
+    ws.onclose = () => {
+      if (S.ws === ws) onDisconnect();
+    };
+    ws.onerror = () => {};
+  }
+
+  function onDisconnect() {
+    clearInterval(S.hb);
+    if (S.leaving) return;
+    if (!S.joined) {
+      $("#join").disabled = false;
+      return;
+    } // henüz girmemişti
+    if (S.rt) return; // zaten yeniden deneme planlı
+    showBanner("Bağlantı koptu, yeniden bağlanılıyor…");
+    const delay = Math.min(800 * 2 ** S.retry, 8000) + Math.random() * 400;
+    S.retry++;
+    S.rt = setTimeout(async () => {
+      await loadIce();
+      connect();
+    }, delay);
+  }
+
+  function dropSocket() {
+    // yarı açık (sessizce ölmüş) soketi at
+    const w = S.ws;
+    S.ws = null;
+    if (w) {
+      w.onclose = null;
+      w.onmessage = null;
+      try {
+        w.close();
+      } catch {}
+    }
+    onDisconnect();
+  }
+
+  function startHeartbeat() {
+    clearInterval(S.hb);
+    S.lastPong = Date.now();
+    S.hb = setInterval(() => {
+      if (!S.ws || S.ws.readyState !== 1) return;
+      send({ type: "ping" });
+      if (!document.hidden && Date.now() - S.lastPong > 45000) dropSocket();
+    }, 15000);
+  }
+
+  function reconnectNow() {
+    if (!S.joined || S.leaving) return;
+    if (S.ws && S.ws.readyState === 1) {
+      // açık görünüyor: gerçekten canlı mı?
+      const t = Date.now();
+      send({ type: "ping" });
+      setTimeout(() => {
+        if (S.lastPong < t && S.ws && S.ws.readyState === 1) dropSocket();
+      }, 5000);
+      return;
+    }
+    if (S.ws && S.ws.readyState === 0) return; // bağlanıyor
+    clearTimeout(S.rt);
+    S.rt = null;
+    S.retry = 0;
+    loadIce().then(connect);
+  }
+
+  function showBanner(text) {
+    $("#banner-text").textContent = text;
+    $("#banner").hidden = false;
+  }
+  function hideBanner() {
+    $("#banner").hidden = true;
+  }
+  $("#banner-retry").onclick = reconnectNow;
+  window.addEventListener("online", reconnectNow);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    reconnectNow();
+    S.peers.forEach((p) => {
+      if (["disconnected", "failed"].includes(p.pc.connectionState))
+        p.pc.restartIce();
+    });
+  });
+
+  function onJoined(m) {
+    const first = !S.joined,
+      same = S.id === m.id;
+    S.retry = 0;
+    hideBanner();
+    if (!first && !same) {
+      // sunucu oturumu tanımadı (yeniden başlamış olabilir)
+      [...S.peers.keys()].forEach((id) => removePeer(id));
+      S.pinned = null;
+    }
+    S.id = m.id;
+    S.token = m.token;
+    S.host = m.host;
+    S.joined = true;
+    if (first) enterMeeting();
+
+    const ids = new Set(m.peers.map((p) => p.id));
+    [...S.peers.keys()].forEach((id) => {
+      if (!ids.has(id)) removePeer(id);
+    });
+    m.peers.forEach((p) => {
+      const ex = S.peers.get(p.id);
+      if (ex) {
+        ex.name = p.name;
+        ex.state = p.state || {};
+        updateTile(p.id);
+        if (["failed", "disconnected"].includes(ex.pc.connectionState))
+          ex.pc.restartIce();
+      } else addPeer(p);
+    });
+    initBoard(m.wb);
+    setBreak(m.brk || 0, true);
+    startHeartbeat();
+    if (!first) {
+      toast("Bağlantı yeniden kuruldu");
+      sendState();
+    }
+    updateAllTiles();
+    layout();
+    renderPeople();
+  }
+
+  $("#room").addEventListener(
+    "keydown",
+    (e) => e.key === "Enter" && $("#join").click(),
+  );
+  $("#name").addEventListener(
+    "keydown",
+    (e) => e.key === "Enter" && $("#join").click(),
+  );
+
+  function onMessage(m) {
+    switch (m.type) {
+      case "joined":
+        onJoined(m);
+        break;
+      case "pong":
+        break;
+      case "break":
+        setBreak(m.ms);
+        break;
+      case "peer-joined":
+        addPeer(m.peer);
+        toast(`${m.peer.name} katıldı`);
+        sysMsg(`${m.peer.name} katıldı`);
+        layout();
+        renderPeople();
+        break;
+      case "peer-left": {
+        const p = S.peers.get(m.id);
+        if (p) {
+          toast(`${p.name} ayrıldı`);
+          sysMsg(`${p.name} ayrıldı`);
+        }
+        removePeer(m.id);
+        S.host = m.host;
+        layout();
+        renderPeople();
+        updateAllTiles();
+        updateBoardUI();
+        redraw();
+        break;
+      }
+      case "signal":
+        onSignal(m.from, m.data);
+        break;
+      case "state": {
+        const p = S.peers.get(m.id);
+        if (!p) break;
+        if (!p.state.hand && m.state.hand) toast(`${p.name} elini kaldırdı`);
+        p.state = m.state;
+        updateTile(m.id);
+        layout();
+        renderPeople();
+        break;
+      }
+      case "chat":
+        chatMsg(m.name, m.text, false);
+        break;
+      case "reaction":
+        floatReaction(m.id, m.emoji);
+        break;
+      case "force-mute":
+        if (S.mic) {
+          S.mic = false;
+          applyToggles();
+          sendState();
+          renderPeople();
+          toast("Öğretmen herkesi sessize aldı");
+        }
+        break;
+      case "kicked":
+        alert("Öğretmen seni toplantıdan çıkardı.");
+        leave();
+        break;
+      case "wait":
+        alert("Bu oda henüz açılmadı. Öğretmen girince tekrar dene.");
+        if (S.joined) leave();
+        else $("#join").disabled = false;
+        break;
+      case "bad-key":
+        alert("Öğretmen anahtarı yanlış.");
+        if (S.joined) leave();
+        else $("#join").disabled = false;
+        break;
+      case "full":
+        alert("Bu oda dolu.");
+        $("#join").disabled = false;
+        break;
+      default:
+        if (String(m.type).startsWith("wb-")) wbMessage(m);
+    }
+  }
+
+  /* ================= toplantı ekranı ================= */
+  function enterMeeting() {
+    $("#lobby").hidden = true;
+    $("#meeting").hidden = false;
+    $("#l-video").srcObject = null;
+    meters.delete("lobby");
+    $("#room-label").textContent = S.room;
+    makeTile("me", S.name, true);
+    S.tiles.get("me").video.srcObject = S.localStream;
+    watch("me", S.localStream);
+    S.started = Date.now();
+    setInterval(() => {
+      const s = Math.floor((Date.now() - S.started) / 1000),
+        h = Math.floor(s / 3600),
+        m = Math.floor((s % 3600) / 60);
+      const pad = (n) => String(n).padStart(2, "0");
+      $("#timer").textContent = (h ? h + ":" : "") + pad(m) + ":" + pad(s % 60);
+    }, 1000);
+    refreshControls();
+  }
+
+  function makeTile(id, name, isLocal) {
+    const el = document.createElement("div");
+    el.className =
+      "tile" + (isLocal ? " local" : "") + (isLocal ? "" : " connecting");
+    el.innerHTML = `
     <video autoplay playsinline></video>
     <div class="avatar"><span></span></div>
     <div class="selfnote">Ekranını paylaşıyorsun</div>
-    <div class="badges"><span class="badge-hand">${icon('hand', 16)}</span></div>
-    <div class="meta"><span class="mic-ic">${icon('mic-off', 14)}</span><span class="nm"></span></div>
-    <button class="pin" type="button" aria-label="Sabitle">${icon('pin', 15)}</button>
+    <div class="badges"><span class="badge-hand">${icon("hand", 16)}</span></div>
+    <div class="meta"><span class="mic-ic">${icon("mic-off", 14)}</span><span class="nm"></span></div>
+    <button class="pin" type="button" aria-label="Sabitle">${icon("pin", 15)}</button>
     <div class="reactions"></div>
     <div class="conn">Bağlanıyor…</div>`;
-  const video = $('video', el);
-  video.addEventListener('loadedmetadata', () => fitAnn());
-  video.addEventListener('resize', () => fitAnn());
-  if (isLocal) video.muted = true;
-  else if (S.devices.speaker && video.setSinkId) video.setSinkId(S.devices.speaker).catch(() => {});
-  $('.pin', el).onclick = () => { S.pinned = S.pinned === id ? null : id; layout(); };
-  S.tiles.set(id, { el, video, name });
-  updateTile(id);
-  return el;
-}
-
-function updateTile(id) {
-  const t = S.tiles.get(id);
-  if (!t) return;
-  const isLocal = id === 'me';
-  const p = isLocal ? null : S.peers.get(id);
-  const st = isLocal ? myState() : (p ? p.state : {});
-  const name = isLocal ? S.name : (p ? p.name : '');
-  const el = t.el;
-  el.classList.toggle('novideo', !(st.cam || (st.screen && (!isLocal || S.annMode))));
-  el.classList.toggle('selfshare', isLocal && S.sharing && !S.annMode);
-  if (isLocal) setLocalVideoSource();
-  el.classList.toggle('screen', !!st.screen);
-  el.classList.toggle('muted', !st.mic);
-  el.classList.toggle('hand', !!st.hand);
-  el.classList.toggle('pinned', S.pinned === id);
-  $('.nm', el).textContent = name + (isLocal ? ' (Sen)' : '') + (id === S.host || (isLocal && S.id === S.host) ? ' • Öğretmen' : '');
-  const av = $('.avatar span', el);
-  av.textContent = initials(name);
-  av.style.background = avatarColor(name);
-}
-const updateAllTiles = () => S.tiles.forEach((_, id) => updateTile(id));
-
-function layout() {
-  const grid = $('#grid');
-  const ids = ['me', ...S.peers.keys()];
-  const n = ids.length;
-  $('#count').textContent = n;
-
-  ids.forEach((id) => { const t = S.tiles.get(id); if (t && t.el.parentNode !== grid) grid.append(t.el); });
-
-  let spot = S.pinned && ids.includes(S.pinned) ? S.pinned : null;
-  if (!spot && S.sharing && S.annMode) spot = 'me';
-  if (!spot) for (const [id, p] of S.peers) if (p.state.screen) { spot = id; break; }
-  if (n < 2) spot = null;
-
-  S.tiles.forEach((t, id) => {
-    t.el.classList.toggle('spot', id === spot);
-    t.el.classList.toggle('pinned', S.pinned === id);
-  });
-
-  if (spot) {
-    grid.classList.add('spot');
-    grid.style.setProperty('--rows', n - 1);
-    grid.style.removeProperty('--cols');
-  } else {
-    grid.classList.remove('spot');
-    const narrow = window.innerWidth < 720;
-    const cols = narrow ? (n <= 4 ? 1 : 2) : n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
-    grid.style.setProperty('--cols', cols);
-    grid.style.setProperty('--rows', Math.ceil(n / cols));
+    const video = $("video", el);
+    video.addEventListener("loadedmetadata", () => fitAnn());
+    video.addEventListener("resize", () => fitAnn());
+    if (isLocal) video.muted = true;
+    else if (S.devices.speaker && video.setSinkId)
+      video.setSinkId(S.devices.speaker).catch(() => {});
+    $(".pin", el).onclick = () => {
+      S.pinned = S.pinned === id ? null : id;
+      layout();
+    };
+    S.tiles.set(id, { el, video, name });
+    updateTile(id);
+    return el;
   }
-  attachAnn();
-  updateBoardUI();
-}
-window.addEventListener('resize', () => !$('#meeting').hidden && layout());
 
-/* ================= WebRTC (perfect negotiation) ================= */
-const currentVideoTrack = () =>
-  S.sharing && S.screenStream ? S.screenStream.getVideoTracks()[0] : S.localStream.getVideoTracks()[0] || null;
-
-function addPeer(info) {
-  if (S.peers.has(info.id)) return;
-  const peer = {
-    id: info.id, name: info.name, state: info.state || {},
-    pc: new RTCPeerConnection({ iceServers: S.ice }),
-    stream: new MediaStream(), senders: {},
-    polite: S.id < info.id, makingOffer: false, ignoreOffer: false, queue: Promise.resolve(),
-  };
-  S.peers.set(info.id, peer);
-  const pc = peer.pc;
-
-  const at = S.localStream.getAudioTracks()[0];
-  const vt = currentVideoTrack();
-  peer.senders.audio = pc.addTransceiver(at || 'audio', { direction: 'sendrecv', streams: [S.localStream] }).sender;
-  peer.senders.video = pc.addTransceiver(vt || 'video', { direction: 'sendrecv', streams: [S.localStream] }).sender;
-
-  pc.onicecandidate = (e) => {
-    if (!e.candidate) return;
-    console.log('ICE adayı:', e.candidate.type || e.candidate.candidate.split(' ')[7]);
-    send({ type: 'signal', to: peer.id, data: { candidate: e.candidate } });
-  };
-  const hasTurn = S.ice.some((i) => [].concat(i.urls).some((u) => String(u).startsWith('turn')));
-  const setConn = (text) => { const t = S.tiles.get(peer.id); if (t) $('.conn', t.el).textContent = text; };
-  const failText = hasTurn
-    ? 'Bağlantı kurulamadı. TURN ayarlı görünüyor; kullanıcı adı/parola ve adresi kontrol et.'
-    : 'Bağlantı kurulamadı. Farklı ağlar için TURN sunucusu gerekiyor (TURN ayarlı değil).';
-  setTimeout(() => { if (pc.connectionState !== 'connected' && S.peers.has(peer.id)) setConn(failText); }, 15000);
-  pc.oniceconnectionstatechange = () => {
-    console.log('ICE durumu:', pc.iceConnectionState);
-    if (pc.iceConnectionState === 'failed') setConn(failText);
-    else if (pc.iceConnectionState === 'disconnected') setConn('Bağlantı zayıf, yeniden deneniyor…');
-    else setConn('Bağlanıyor…');
-  };
-  pc.onnegotiationneeded = async () => {
-    try {
-      peer.makingOffer = true;
-      await pc.setLocalDescription();
-      send({ type: 'signal', to: peer.id, data: { description: pc.localDescription } });
-    } catch (e) { console.error(e); } finally { peer.makingOffer = false; }
-  };
-  pc.ontrack = (e) => {
-    if (!peer.stream.getTracks().includes(e.track)) peer.stream.addTrack(e.track);
-    if (e.track.kind === 'audio') watch(peer.id, new MediaStream([e.track]));
-  };
-  pc.onconnectionstatechange = () => {
-    const t = S.tiles.get(peer.id);
-    if (t) t.el.classList.toggle('connecting', pc.connectionState !== 'connected');
-    if (pc.connectionState === 'failed') pc.restartIce();
-    if (pc.connectionState === 'disconnected') setTimeout(() => { if (S.peers.has(peer.id) && pc.connectionState === 'disconnected') pc.restartIce(); }, 4000);
-  };
-
-  const tile = makeTile(peer.id, peer.name, false);
-  S.tiles.get(peer.id).video.srcObject = peer.stream;
-  return tile;
-}
-
-function onSignal(from, data) {
-  const peer = S.peers.get(from);
-  if (!peer) return;
-  // Mesajlar sırayla işlenmeli: aksi halde ICE adayları uzak tanım ayarlanmadan eklenmeye çalışılıp kaybolur
-  peer.queue = peer.queue.then(() => handleSignal(peer, data));
-}
-
-async function handleSignal(peer, data) {
-  const from = peer.id;
-  const pc = peer.pc;
-  try {
-    if (data.description) {
-      const d = data.description;
-      const collision = d.type === 'offer' && (peer.makingOffer || pc.signalingState !== 'stable');
-      peer.ignoreOffer = !peer.polite && collision;
-      if (peer.ignoreOffer) return;
-      await pc.setRemoteDescription(d);
-      if (d.type === 'offer') {
-        await pc.setLocalDescription();
-        send({ type: 'signal', to: from, data: { description: pc.localDescription } });
-      }
-    } else if (data.candidate) {
-      try { await pc.addIceCandidate(data.candidate); } catch (e) { if (!peer.ignoreOffer) throw e; }
-    }
-  } catch (e) { console.error('sinyal hatası', e); }
-}
-
-function removePeer(id) {
-  const peer = S.peers.get(id);
-  if (peer) peer.pc.close();
-  S.peers.delete(id);
-  meters.delete(id);
-  const t = S.tiles.get(id);
-  if (t) t.el.remove();
-  S.tiles.delete(id);
-  if (S.pinned === id) S.pinned = null;
-}
-
-/* ================= ekran paylaşımı ================= */
-async function toggleShare() {
-  if (S.sharing) return stopShare();
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return toast('Bu tarayıcı ekran paylaşımını desteklemiyor');
-  try {
-    S.screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30 } }, audio: false });
-  } catch { return; }
-  const track = S.screenStream.getVideoTracks()[0];
-  track.onended = stopShare;
-  S.sharing = true;
-  S.peers.forEach((p) => p.senders.video.replaceTrack(track));
-  S.annMode = true;                       // paylaşım başlayınca kalem otomatik aktif
-  S.wb.layers.ann = [];
-  refreshControls(); sendState(); renderPeople(); layout();
-  toast('Kalem açık. Çizimler izleyenlerde ekranın üstünde görünür');
-}
-function stopShare() {
-  if (!S.sharing) return;
-  stopStream(S.screenStream);
-  S.screenStream = null;
-  S.sharing = false;
-  const cam = S.localStream.getVideoTracks()[0] || null;
-  S.peers.forEach((p) => p.senders.video.replaceTrack(cam));
-  S.annMode = false;
-  S.wb.layers.ann = [];
-  refreshControls(); sendState(); renderPeople(); layout();
-}
-$('#c-share').onclick = toggleShare;
-
-/* ================= el kaldır, tepkiler ================= */
-function toggleHand() {
-  S.hand = !S.hand;
-  refreshControls(); sendState(); renderPeople();
-}
-$('#c-hand').onclick = toggleHand;
-
-const pop = $('#react-pop');
-REACTIONS.forEach((emo) => {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.textContent = emo;
-  b.onclick = () => { send({ type: 'reaction', emoji: emo }); floatReaction('me', emo); pop.hidden = true; };
-  pop.append(b);
-});
-$('#c-react').onclick = (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; };
-document.addEventListener('click', (e) => { if (!pop.contains(e.target)) pop.hidden = true; });
-
-function floatReaction(id, emoji) {
-  const t = S.tiles.get(id);
-  if (!t) return;
-  const s = document.createElement('span');
-  s.textContent = emoji;
-  s.style.left = 20 + Math.random() * 55 + '%';
-  $('.reactions', t.el).append(s);
-  setTimeout(() => s.remove(), 2500);
-}
-
-/* ================= yan panel: sohbet + katılımcılar ================= */
-function openPanel(tab) {
-  const panel = $('#panel');
-  if (!panel.hidden && S.tab === tab) { panel.hidden = true; refreshControls(); return; }
-  S.tab = tab;
-  panel.hidden = false;
-  $('#tab-chat').classList.toggle('on', tab === 'chat');
-  $('#tab-people').classList.toggle('on', tab === 'people');
-  $('#view-chat').hidden = tab !== 'chat';
-  $('#view-people').hidden = tab !== 'people';
-  if (tab === 'chat') { S.unread = 0; $('#badge').hidden = true; $('#chat-in').focus(); const m = $('#msgs'); m.scrollTop = m.scrollHeight; }
-  refreshControls();
-}
-$('#c-chat').onclick = () => openPanel('chat');
-$('#c-people').onclick = () => openPanel('people');
-$('#tab-chat').onclick = () => openPanel('chat');
-$('#tab-people').onclick = () => openPanel('people');
-$('#panel-close').onclick = () => { $('#panel').hidden = true; refreshControls(); };
-
-function pushMsg(node) {
-  const box = $('#msgs');
-  const empty = $('.empty', box);
-  if (empty) empty.remove();
-  box.append(node);
-  box.scrollTop = box.scrollHeight;
-}
-function chatMsg(name, text, mine) {
-  const d = document.createElement('div');
-  d.className = 'msg' + (mine ? ' me' : '');
-  const who = document.createElement('div'); who.className = 'who'; who.textContent = mine ? 'Sen' : name;
-  const tx = document.createElement('div'); tx.className = 'tx'; tx.textContent = text;
-  d.append(who, tx);
-  pushMsg(d);
-  if (!mine && ($('#panel').hidden || S.tab !== 'chat')) {
-    S.unread++;
-    $('#badge').textContent = S.unread;
-    $('#badge').hidden = false;
+  function updateTile(id) {
+    const t = S.tiles.get(id);
+    if (!t) return;
+    const isLocal = id === "me";
+    const p = isLocal ? null : S.peers.get(id);
+    const st = isLocal ? myState() : p ? p.state : {};
+    const name = isLocal ? S.name : p ? p.name : "";
+    const el = t.el;
+    el.classList.toggle(
+      "novideo",
+      !(st.cam || (st.screen && (!isLocal || S.annMode))),
+    );
+    el.classList.toggle("selfshare", isLocal && S.sharing && !S.annMode);
+    if (isLocal) setLocalVideoSource();
+    el.classList.toggle("screen", !!st.screen);
+    el.classList.toggle("muted", !st.mic);
+    el.classList.toggle("hand", !!st.hand);
+    el.classList.toggle("pinned", S.pinned === id);
+    $(".nm", el).textContent =
+      name +
+      (isLocal ? " (Sen)" : "") +
+      (id === S.host || (isLocal && S.id === S.host) ? " • Öğretmen" : "");
+    const av = $(".avatar span", el);
+    av.textContent = initials(name);
+    av.style.background = avatarColor(name);
   }
-}
-function sysMsg(text) {
-  const d = document.createElement('div');
-  d.className = 'sys';
-  d.textContent = text;
-  pushMsg(d);
-}
-function sendChat() {
-  const inp = $('#chat-in');
-  const text = inp.value.trim();
-  if (!text) return;
-  if (!send({ type: 'chat', text })) return toast('Bağlantı yok, mesaj gönderilemedi');
-  chatMsg(S.name, text, true);
-  inp.value = '';
-}
-$('#chat-send').onclick = sendChat;
-$('#chat-in').addEventListener('keydown', (e) => e.key === 'Enter' && sendChat());
+  const updateAllTiles = () => S.tiles.forEach((_, id) => updateTile(id));
 
-function renderPeople() {
-  const ul = $('#people');
-  if (!ul) return;
-  const iAmHost = S.id && S.id === S.host;
-  $('#host-tools').hidden = !iAmHost || S.peers.size === 0;
-  ul.innerHTML = '';
-  const rows = [{ id: S.id, name: S.name, state: myState(), me: true }, ...[...S.peers.values()]];
-  rows.forEach((p) => {
-    const li = document.createElement('li');
-    li.className = 'person';
-    const av = document.createElement('div'); av.className = 'av'; av.textContent = initials(p.name); av.style.background = avatarColor(p.name);
-    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = p.name + (p.me ? ' (Sen)' : '');
-    if (p.id === S.host) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = 'Öğretmen'; nm.append(t); }
-    const st = document.createElement('div'); st.className = 'st';
-    if (p.state.hand) st.insertAdjacentHTML('beforeend', `<span style="color:var(--accent)">${icon('hand', 16)}</span>`);
-    if (p.state.screen) st.insertAdjacentHTML('beforeend', icon('monitor', 16));
-    st.insertAdjacentHTML('beforeend', `<span class="${p.state.mic ? '' : 'bad'}">${icon(p.state.mic ? 'mic' : 'mic-off', 16)}</span>`);
-    st.insertAdjacentHTML('beforeend', `<span class="${p.state.cam ? '' : 'bad'}">${icon(p.state.cam ? 'video' : 'video-off', 16)}</span>`);
-    li.append(av, nm, st);
-    if (iAmHost && !p.me) {
-      const k = document.createElement('button'); k.type = 'button'; k.className = 'kick'; k.textContent = 'Çıkar';
-      k.onclick = () => confirm(`${p.name} toplantıdan çıkarılsın mı?`) && send({ type: 'kick', to: p.id });
-      li.append(k);
-    }
-    ul.append(li);
-  });
-}
-$('#mute-all').onclick = () => { send({ type: 'mute-all' }); toast('Herkes sessize alındı'); };
+  function layout() {
+    const grid = $("#grid");
+    const ids = ["me", ...S.peers.keys()];
+    const n = ids.length;
+    $("#count").textContent = n;
 
-/* ================= davet, tam ekran, ayrıl, kısayollar ================= */
-$('#copy-link').onclick = async () => {
-  const url = `${location.origin}/r/${S.room}`;
-  try { await navigator.clipboard.writeText(url); }
-  catch {
-    const ta = document.createElement('textarea');
-    ta.value = url; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove();
-  }
-  toast('Davet bağlantısı kopyalandı');
-};
-$('#fs').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+    ids.forEach((id) => {
+      const t = S.tiles.get(id);
+      if (t && t.el.parentNode !== grid) grid.append(t.el);
+    });
 
-function leave() {
-  S.leaving = true;
-  clearInterval(S.hb); clearTimeout(S.rt);
-  try { S.ws && S.ws.close(); } catch {}
-  S.peers.forEach((p) => p.pc.close());
-  stopStream(S.localStream);
-  stopStream(S.screenStream);
-  location.href = '/';
-}
-$('#c-leave').onclick = () => leave();
+    let spot = S.pinned && ids.includes(S.pinned) ? S.pinned : null;
+    if (!spot && S.sharing && S.annMode) spot = "me";
+    if (!spot)
+      for (const [id, p] of S.peers)
+        if (p.state.screen) {
+          spot = id;
+          break;
+        }
+    if (n < 2) spot = null;
 
-document.addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || $('#meeting').hidden) return;
-  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
-  const k = e.key.toLowerCase();
-  if (k === 'm') toggleMic();
-  else if (k === 'v') toggleCam();
-  else if (k === 'h') toggleHand();
-  else if (k === 's') toggleShare();
-  else if (k === 'c') openPanel('chat');
-  else if (k === 'p') openPanel('people');
-  else if (k === 'w' && isHost()) toggleBoard();
-  else if (k === 'k' && !$('#c-pen').hidden) $('#c-pen').click();
-});
+    S.tiles.forEach((t, id) => {
+      t.el.classList.toggle("spot", id === spot);
+      t.el.classList.toggle("pinned", S.pinned === id);
+    });
 
-
-/* ================= beyaz tahta + ekran üzerine kalem ================= */
-const BW = 1600, BH = 900;               // mantıksal genişlik/yükseklik (tüm cihazlarda aynı koordinat sistemi)
-const SIZES = [3, 6, 12], TEXT_SIZES = [28, 44, 72];
-const isHost = () => !!S.id && S.id === S.host;
-const r1 = (n) => Math.round(n * 10) / 10;
-const pad2 = (n) => String(n).padStart(2, '0');
-const layerArr = (l) => (S.wb.layers[l] = S.wb.layers[l] || []);
-
-// İki çizim yüzeyi: "board" (beyaz tahta) ve "ann" (paylaşılan ekranın üstündeki şeffaf kalem katmanı)
-const board = { name: 'board', cv: $('#bc'), layer: () => 'p' + S.wb.page, W: BW, H: () => BH, bg: '#fff' };
-const ann = { name: 'ann', cv: $('#ac'), layer: () => 'ann', W: BW, H: () => annH(), bg: null };
-board.ctx = board.cv.getContext('2d');
-ann.ctx = ann.cv.getContext('2d');
-
-// Ekranı paylaşan kişinin kutusu (ben paylaşıyorsam 'me')
-function annTargetId() {
-  if (S.sharing) return 'me';
-  for (const [id, p] of S.peers) if (p.state.screen) return id;
-  return null;
-}
-function annVideo() { const id = annTargetId(), t = id && S.tiles.get(id); return t ? t.video : null; }
-function annH() { const v = annVideo(); return v && v.videoWidth ? BW * v.videoHeight / v.videoWidth : BH; }
-
-const modeSurface = () => (S.wb.open ? board : S.annMode && annTargetId() ? ann : null);
-const canDrawOn = (sf) => (sf === board ? isHost() || S.wb.allow : isHost() || S.sharing || S.wb.allow);
-
-function setLocalVideoSource() {
-  const t = S.tiles.get('me');
-  if (!t) return;
-  const want = S.sharing && S.annMode && S.screenStream ? S.screenStream : S.localStream;
-  if (t.video.srcObject !== want) t.video.srcObject = want;
-}
-
-function initBoard(snap) {
-  if (snap) {
-    S.wb.open = !!snap.open; S.wb.allow = !!snap.allow;
-    S.wb.page = snap.page || 1; S.wb.pages = snap.pages || 1;
-    S.wb.layers = snap.layers || {};
-  }
-  applyBoard();
-}
-function applyBoard() {
-  $('#board').hidden = !S.wb.open;
-  $('.stage').classList.toggle('boardmode', S.wb.open);
-  updateBoardUI();
-  redraw();
-}
-
-function syncToolbar(sf) {
-  const bar = $('#btools');
-  if (sf === ann) {
-    if (bar.parentNode !== $('#annbar')) $('#annbar').append(bar);
-    $('#annbar').hidden = false;
-  } else {
-    $('#annbar').hidden = true;
-    if (bar.parentNode !== $('#board')) $('#board').insertBefore(bar, $('#bwrap'));
-  }
-}
-
-function updateBoardUI() {
-  const W = S.wb, host = isHost(), tgt = annTargetId();
-  if (!tgt) S.annMode = false;
-  const sf = modeSurface();
-  const draw = sf ? canDrawOn(sf) : false;
-  syncToolbar(sf);
-
-  document.querySelectorAll('.hostonly').forEach((el) => (el.hidden = !host));
-  $('#c-board').hidden = !host;
-  $('#c-break').hidden = !host;
-  $('#c-board').classList.toggle('active', W.open);
-  $('#c-pen').hidden = !(tgt && (host || S.sharing || W.allow));
-  $('#c-pen').classList.toggle('active', !!(S.annMode && tgt));
-  $('#b-clear').hidden = sf === ann ? !(host || S.sharing) : !host;
-  $('#b-allow-wrap').hidden = !host;
-  $('#b-allow').checked = W.allow;
-  $('#b-ro').hidden = draw || !sf;
-  $('#btools').classList.toggle('ann', sf === ann);
-  $('#btools').classList.toggle('ro', !draw);
-  board.cv.className = 'bc' + (sf === board && draw ? ' t-' + W.tool : ' ro');
-  ann.cv.className = 'ac' + (sf === ann && draw ? ' t-' + W.tool : ' ro');
-
-  document.querySelectorAll('.tb[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === W.tool));
-  document.querySelectorAll('.sw').forEach((b) => b.classList.toggle('on', b.dataset.c === W.color));
-  document.querySelectorAll('.sz').forEach((b) => b.classList.toggle('on', +b.dataset.s === W.size));
-  $('#b-page').textContent = `${W.page} / ${W.pages}`;
-  $('#b-prev').disabled = !host || W.page <= 1;
-  $('#b-next').disabled = !host || W.page >= W.pages;
-  const L = sf ? sf.layer() : '';
-  $('#b-undo').disabled = !W.undo.some((u) => u.layer === L);
-  $('#b-redo').disabled = !W.redo.some((u) => u.layer === L);
-}
-
-function toggleBoard() {
-  S.wb.open = !S.wb.open;
-  send({ type: 'wb-open', open: S.wb.open });
-  applyBoard();
-}
-$('#c-board').onclick = toggleBoard;
-$('#b-close').onclick = toggleBoard;
-
-function setAnnMode(on) {
-  if (on && S.wb.open) return toast('Ekran kalemi için önce beyaz tahtayı kapat');
-  S.annMode = !!on && !!annTargetId();
-  refreshControls();
-  layout();
-}
-$('#c-pen').onclick = () => setAnnMode(!S.annMode);
-$('#b-annoff').onclick = () => setAnnMode(false);
-
-/* ---- ekran kalemi katmanı: paylaşılan videonun üstüne hizala ---- */
-const annRO = new ResizeObserver(() => fitAnn());
-function attachAnn() {
-  const id = annTargetId(), t = id && S.tiles.get(id), c = ann.cv;
-  if (!t) { c.hidden = true; annRO.disconnect(); return; }
-  if (c.parentNode !== t.el) t.el.append(c);
-  annRO.disconnect();
-  annRO.observe(t.el);
-  fitAnn();
-}
-function fitAnn() {
-  const id = annTargetId(), t = id && S.tiles.get(id), c = ann.cv;
-  const v = t && t.video;
-  // Kendi ekranımın önizlemesi yalnızca kalem açıkken görünür; o zaman en-boy oranı doğrudur
-  if (!t || !v || !v.videoWidth || (id === 'me' && !S.annMode)) { c.hidden = true; return; }
-  c.hidden = false;
-  const tw = t.el.clientWidth, th = t.el.clientHeight, va = v.videoWidth / v.videoHeight;
-  let w, h;
-  if (tw / th > va) { h = th; w = th * va; } else { w = tw; h = tw / va; }
-  const dpr = window.devicePixelRatio || 1;
-  c.style.left = (tw - w) / 2 + 'px'; c.style.top = (th - h) / 2 + 'px';
-  c.style.width = w + 'px'; c.style.height = h + 'px';
-  c.width = Math.max(1, Math.round(w * dpr)); c.height = Math.max(1, Math.round(h * dpr));
-  redraw();
-}
-
-/* ---- çizim ---- */
-function drawObj(c, o) {
-  const p = o.pts;
-  if (!p || !p.length) return;
-  c.save();
-  c.lineCap = 'round'; c.lineJoin = 'round';
-  c.strokeStyle = o.c; c.fillStyle = o.c; c.lineWidth = o.w;
-  if (o.t === 'pen' || o.t === 'hl') {
-    if (o.t === 'hl') { c.globalAlpha = 0.4; c.lineWidth = o.w * 4; c.globalCompositeOperation = 'multiply'; }
-    if (p.length === 1) {
-      c.beginPath(); c.arc(p[0][0], p[0][1], c.lineWidth / 2, 0, Math.PI * 2); c.fill();
+    if (spot) {
+      grid.classList.add("spot");
+      grid.style.setProperty("--rows", n - 1);
+      grid.style.removeProperty("--cols");
     } else {
-      c.beginPath(); c.moveTo(p[0][0], p[0][1]);
-      for (let i = 1; i < p.length - 1; i++) {
-        c.quadraticCurveTo(p[i][0], p[i][1], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2);
-      }
-      c.lineTo(p[p.length - 1][0], p[p.length - 1][1]);
-      c.stroke();
+      grid.classList.remove("spot");
+      const narrow = window.innerWidth < 720;
+      const cols = narrow
+        ? n <= 4
+          ? 1
+          : 2
+        : n <= 1
+          ? 1
+          : n <= 4
+            ? 2
+            : n <= 9
+              ? 3
+              : 4;
+      grid.style.setProperty("--cols", cols);
+      grid.style.setProperty("--rows", Math.ceil(n / cols));
     }
-  } else if (o.t === 'line' || o.t === 'arrow') {
-    const [a, b] = [p[0], p[1] || p[0]];
-    c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
-    if (o.t === 'arrow') {
-      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), h = Math.max(16, o.w * 4);
-      c.beginPath();
-      c.moveTo(b[0], b[1]); c.lineTo(b[0] - h * Math.cos(ang - 0.45), b[1] - h * Math.sin(ang - 0.45));
-      c.moveTo(b[0], b[1]); c.lineTo(b[0] - h * Math.cos(ang + 0.45), b[1] - h * Math.sin(ang + 0.45));
-      c.stroke();
-    }
-  } else if (o.t === 'rect') {
-    const [a, b] = [p[0], p[1] || p[0]];
-    c.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
-  } else if (o.t === 'ellipse') {
-    const [a, b] = [p[0], p[1] || p[0]];
-    const rx = Math.abs(b[0] - a[0]) / 2, ry = Math.abs(b[1] - a[1]) / 2;
-    c.beginPath(); c.ellipse((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.max(rx, 0.5), Math.max(ry, 0.5), 0, 0, Math.PI * 2); c.stroke();
-  } else if (o.t === 'text') {
-    c.font = `600 ${o.w}px "Plus Jakarta Sans", "Segoe UI", sans-serif`;
-    c.textBaseline = 'top';
-    c.fillText(o.text || '', p[0][0], p[0][1]);
+    attachAnn();
+    updateBoardUI();
   }
-  c.restore();
-}
+  window.addEventListener("resize", () => !$("#meeting").hidden && layout());
 
-let dirty = false;
-function redraw() {
-  if (dirty) return;
-  dirty = true;
-  requestAnimationFrame(() => {
-    dirty = false;
-    let more = false;
-    if (S.wb.open) more = paintSurface(board) || more;
-    more = paintSurface(ann) || more;
-    if (more) redraw();
+  /* ================= WebRTC (perfect negotiation) ================= */
+  const currentVideoTrack = () =>
+    S.sharing && S.screenStream
+      ? S.screenStream.getVideoTracks()[0]
+      : S.localStream.getVideoTracks()[0] || null;
+
+  function addPeer(info) {
+    if (S.peers.has(info.id)) return;
+    const peer = {
+      id: info.id,
+      name: info.name,
+      state: info.state || {},
+      pc: new RTCPeerConnection({ iceServers: S.ice }),
+      stream: new MediaStream(),
+      senders: {},
+      polite: S.id < info.id,
+      makingOffer: false,
+      ignoreOffer: false,
+      queue: Promise.resolve(),
+    };
+    S.peers.set(info.id, peer);
+    const pc = peer.pc;
+
+    const at = S.localStream.getAudioTracks()[0];
+    const vt = currentVideoTrack();
+    peer.senders.audio = pc.addTransceiver(at || "audio", {
+      direction: "sendrecv",
+      streams: [S.localStream],
+    }).sender;
+    peer.senders.video = pc.addTransceiver(vt || "video", {
+      direction: "sendrecv",
+      streams: [S.localStream],
+    }).sender;
+
+    pc.onicecandidate = (e) => {
+      if (!e.candidate) return;
+      console.log(
+        "ICE adayı:",
+        e.candidate.type || e.candidate.candidate.split(" ")[7],
+      );
+      send({ type: "signal", to: peer.id, data: { candidate: e.candidate } });
+    };
+    const hasTurn = S.ice.some((i) =>
+      [].concat(i.urls).some((u) => String(u).startsWith("turn")),
+    );
+    const setConn = (text) => {
+      const t = S.tiles.get(peer.id);
+      if (t) $(".conn", t.el).textContent = text;
+    };
+    const failText = hasTurn
+      ? "Bağlantı kurulamadı. TURN ayarlı görünüyor; kullanıcı adı/parola ve adresi kontrol et."
+      : "Bağlantı kurulamadı. Farklı ağlar için TURN sunucusu gerekiyor (TURN ayarlı değil).";
+    setTimeout(() => {
+      if (pc.connectionState !== "connected" && S.peers.has(peer.id))
+        setConn(failText);
+    }, 15000);
+    pc.oniceconnectionstatechange = () => {
+      console.log("ICE durumu:", pc.iceConnectionState);
+      if (pc.iceConnectionState === "failed") setConn(failText);
+      else if (pc.iceConnectionState === "disconnected")
+        setConn("Bağlantı zayıf, yeniden deneniyor…");
+      else setConn("Bağlanıyor…");
+    };
+    pc.onnegotiationneeded = async () => {
+      try {
+        peer.makingOffer = true;
+        await pc.setLocalDescription();
+        send({
+          type: "signal",
+          to: peer.id,
+          data: { description: pc.localDescription },
+        });
+      } catch (e) {
+        console.error(e);
+      } finally {
+        peer.makingOffer = false;
+      }
+    };
+    pc.ontrack = (e) => {
+      if (!peer.stream.getTracks().includes(e.track))
+        peer.stream.addTrack(e.track);
+      if (e.track.kind === "audio") watch(peer.id, new MediaStream([e.track]));
+    };
+    pc.onconnectionstatechange = () => {
+      const t = S.tiles.get(peer.id);
+      if (t)
+        t.el.classList.toggle("connecting", pc.connectionState !== "connected");
+      if (pc.connectionState === "failed") pc.restartIce();
+      if (pc.connectionState === "disconnected")
+        setTimeout(() => {
+          if (S.peers.has(peer.id) && pc.connectionState === "disconnected")
+            pc.restartIce();
+        }, 4000);
+    };
+
+    const tile = makeTile(peer.id, peer.name, false);
+    S.tiles.get(peer.id).video.srcObject = peer.stream;
+    return tile;
+  }
+
+  function onSignal(from, data) {
+    const peer = S.peers.get(from);
+    if (!peer) return;
+    // Mesajlar sırayla işlenmeli: aksi halde ICE adayları uzak tanım ayarlanmadan eklenmeye çalışılıp kaybolur
+    peer.queue = peer.queue.then(() => handleSignal(peer, data));
+  }
+
+  async function handleSignal(peer, data) {
+    const from = peer.id;
+    const pc = peer.pc;
+    try {
+      if (data.description) {
+        const d = data.description;
+        const collision =
+          d.type === "offer" &&
+          (peer.makingOffer || pc.signalingState !== "stable");
+        peer.ignoreOffer = !peer.polite && collision;
+        if (peer.ignoreOffer) return;
+        await pc.setRemoteDescription(d);
+        if (d.type === "offer") {
+          await pc.setLocalDescription();
+          send({
+            type: "signal",
+            to: from,
+            data: { description: pc.localDescription },
+          });
+        }
+      } else if (data.candidate) {
+        try {
+          await pc.addIceCandidate(data.candidate);
+        } catch (e) {
+          if (!peer.ignoreOffer) throw e;
+        }
+      }
+    } catch (e) {
+      console.error("sinyal hatası", e);
+    }
+  }
+
+  function removePeer(id) {
+    const peer = S.peers.get(id);
+    if (peer) peer.pc.close();
+    S.peers.delete(id);
+    meters.delete(id);
+    const t = S.tiles.get(id);
+    if (t) t.el.remove();
+    S.tiles.delete(id);
+    if (S.pinned === id) S.pinned = null;
+  }
+
+  /* ================= ekran paylaşımı ================= */
+  async function toggleShare() {
+    if (S.sharing) return stopShare();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia)
+      return toast("Bu tarayıcı ekran paylaşımını desteklemiyor");
+    try {
+      S.screenStream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 30 } },
+        audio: false,
+      });
+    } catch {
+      return;
+    }
+    const track = S.screenStream.getVideoTracks()[0];
+    track.onended = stopShare;
+    S.sharing = true;
+    S.peers.forEach((p) => p.senders.video.replaceTrack(track));
+    S.annMode = true; // paylaşım başlayınca kalem otomatik aktif
+    S.wb.layers.ann = [];
+    refreshControls();
+    sendState();
+    renderPeople();
+    layout();
+    toast("Kalem açık. Çizimler izleyenlerde ekranın üstünde görünür");
+  }
+  function stopShare() {
+    if (!S.sharing) return;
+    stopStream(S.screenStream);
+    S.screenStream = null;
+    S.sharing = false;
+    const cam = S.localStream.getVideoTracks()[0] || null;
+    S.peers.forEach((p) => p.senders.video.replaceTrack(cam));
+    S.annMode = false;
+    S.wb.layers.ann = [];
+    refreshControls();
+    sendState();
+    renderPeople();
+    layout();
+  }
+  $("#c-share").onclick = toggleShare;
+
+  /* ================= el kaldır, tepkiler ================= */
+  function toggleHand() {
+    S.hand = !S.hand;
+    refreshControls();
+    sendState();
+    renderPeople();
+  }
+  $("#c-hand").onclick = toggleHand;
+
+  const pop = $("#react-pop");
+  REACTIONS.forEach((emo) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = emo;
+    b.onclick = () => {
+      send({ type: "reaction", emoji: emo });
+      floatReaction("me", emo);
+      pop.hidden = true;
+    };
+    pop.append(b);
   });
-}
-function paintSurface(sf) {
-  const cv = sf.cv, c = sf.ctx, W = S.wb;
-  if (cv.hidden || !cv.width) return false;
-  const s = cv.width / sf.W, now = Date.now(), L = sf.layer();
-  c.setTransform(1, 0, 0, 1, 0, 0);
-  c.clearRect(0, 0, cv.width, cv.height);
-  c.setTransform(s, 0, 0, s, 0, 0);
-  if (sf.bg) { c.fillStyle = sf.bg; c.fillRect(0, 0, sf.W, sf.H()); }
-  (W.layers[L] || []).forEach((o) => drawObj(c, o));
-  W.live.forEach((v, id) => {
-    if (now - v.t > 4000) return W.live.delete(id);
-    if (v.layer === L) drawObj(c, v.obj);
+  $("#c-react").onclick = (e) => {
+    e.stopPropagation();
+    pop.hidden = !pop.hidden;
+  };
+  document.addEventListener("click", (e) => {
+    if (!pop.contains(e.target)) pop.hidden = true;
   });
-  if (W.cur && W.curSf === sf) drawObj(c, W.cur);
-  let active = W.live.size > 0;
-  W.lasers.forEach((l, id) => {
-    const age = now - l.t;
-    if (age > 1400) return W.lasers.delete(id);
-    if (l.layer !== L) return;
-    active = true;
+
+  function floatReaction(id, emoji) {
+    const t = S.tiles.get(id);
+    if (!t) return;
+    const s = document.createElement("span");
+    s.textContent = emoji;
+    s.style.left = 20 + Math.random() * 55 + "%";
+    $(".reactions", t.el).append(s);
+    setTimeout(() => s.remove(), 2500);
+  }
+
+  /* ================= yan panel: sohbet + katılımcılar ================= */
+  function openPanel(tab) {
+    const panel = $("#panel");
+    if (!panel.hidden && S.tab === tab) {
+      panel.hidden = true;
+      refreshControls();
+      return;
+    }
+    S.tab = tab;
+    panel.hidden = false;
+    $("#tab-chat").classList.toggle("on", tab === "chat");
+    $("#tab-people").classList.toggle("on", tab === "people");
+    $("#view-chat").hidden = tab !== "chat";
+    $("#view-people").hidden = tab !== "people";
+    if (tab === "chat") {
+      S.unread = 0;
+      $("#badge").hidden = true;
+      $("#chat-in").focus();
+      const m = $("#msgs");
+      m.scrollTop = m.scrollHeight;
+    }
+    refreshControls();
+  }
+  $("#c-chat").onclick = () => openPanel("chat");
+  $("#c-people").onclick = () => openPanel("people");
+  $("#tab-chat").onclick = () => openPanel("chat");
+  $("#tab-people").onclick = () => openPanel("people");
+  $("#panel-close").onclick = () => {
+    $("#panel").hidden = true;
+    refreshControls();
+  };
+
+  function pushMsg(node) {
+    const box = $("#msgs");
+    const empty = $(".empty", box);
+    if (empty) empty.remove();
+    box.append(node);
+    box.scrollTop = box.scrollHeight;
+  }
+  function chatMsg(name, text, mine) {
+    const d = document.createElement("div");
+    d.className = "msg" + (mine ? " me" : "");
+    const who = document.createElement("div");
+    who.className = "who";
+    who.textContent = mine ? "Sen" : name;
+    const tx = document.createElement("div");
+    tx.className = "tx";
+    tx.textContent = text;
+    d.append(who, tx);
+    pushMsg(d);
+    if (!mine && ($("#panel").hidden || S.tab !== "chat")) {
+      S.unread++;
+      $("#badge").textContent = S.unread;
+      $("#badge").hidden = false;
+    }
+  }
+  function sysMsg(text) {
+    const d = document.createElement("div");
+    d.className = "sys";
+    d.textContent = text;
+    pushMsg(d);
+  }
+  function sendChat() {
+    const inp = $("#chat-in");
+    const text = inp.value.trim();
+    if (!text) return;
+    if (!send({ type: "chat", text }))
+      return toast("Bağlantı yok, mesaj gönderilemedi");
+    chatMsg(S.name, text, true);
+    inp.value = "";
+  }
+  $("#chat-send").onclick = sendChat;
+  $("#chat-in").addEventListener(
+    "keydown",
+    (e) => e.key === "Enter" && sendChat(),
+  );
+
+  function renderPeople() {
+    const ul = $("#people");
+    if (!ul) return;
+    const iAmHost = S.id && S.id === S.host;
+    $("#host-tools").hidden = !iAmHost || S.peers.size === 0;
+    ul.innerHTML = "";
+    const rows = [
+      { id: S.id, name: S.name, state: myState(), me: true },
+      ...[...S.peers.values()],
+    ];
+    rows.forEach((p) => {
+      const li = document.createElement("li");
+      li.className = "person";
+      const av = document.createElement("div");
+      av.className = "av";
+      av.textContent = initials(p.name);
+      av.style.background = avatarColor(p.name);
+      const nm = document.createElement("div");
+      nm.className = "nm";
+      nm.textContent = p.name + (p.me ? " (Sen)" : "");
+      if (p.id === S.host) {
+        const t = document.createElement("span");
+        t.className = "tag";
+        t.textContent = "Öğretmen";
+        nm.append(t);
+      }
+      const st = document.createElement("div");
+      st.className = "st";
+      if (p.state.hand)
+        st.insertAdjacentHTML(
+          "beforeend",
+          `<span style="color:var(--accent)">${icon("hand", 16)}</span>`,
+        );
+      if (p.state.screen)
+        st.insertAdjacentHTML("beforeend", icon("monitor", 16));
+      st.insertAdjacentHTML(
+        "beforeend",
+        `<span class="${p.state.mic ? "" : "bad"}">${icon(p.state.mic ? "mic" : "mic-off", 16)}</span>`,
+      );
+      st.insertAdjacentHTML(
+        "beforeend",
+        `<span class="${p.state.cam ? "" : "bad"}">${icon(p.state.cam ? "video" : "video-off", 16)}</span>`,
+      );
+      li.append(av, nm, st);
+      if (iAmHost && !p.me) {
+        const k = document.createElement("button");
+        k.type = "button";
+        k.className = "kick";
+        k.textContent = "Çıkar";
+        k.onclick = () =>
+          confirm(`${p.name} toplantıdan çıkarılsın mı?`) &&
+          send({ type: "kick", to: p.id });
+        li.append(k);
+      }
+      ul.append(li);
+    });
+  }
+  $("#mute-all").onclick = () => {
+    send({ type: "mute-all" });
+    toast("Herkes sessize alındı");
+  };
+
+  /* ================= davet, tam ekran, ayrıl, kısayollar ================= */
+  $("#copy-link").onclick = async () => {
+    const url = `${location.origin}/r/${S.room}`;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = url;
+      document.body.append(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    toast("Davet bağlantısı kopyalandı");
+  };
+  $("#fs").onclick = () =>
+    document.fullscreenElement
+      ? document.exitFullscreen()
+      : document.documentElement.requestFullscreen();
+
+  function leave() {
+    S.leaving = true;
+    clearInterval(S.hb);
+    clearTimeout(S.rt);
+    try {
+      S.ws && S.ws.close();
+    } catch {}
+    S.peers.forEach((p) => p.pc.close());
+    stopStream(S.localStream);
+    stopStream(S.screenStream);
+    location.href = "/";
+  }
+  $("#c-leave").onclick = () => leave();
+
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || $("#meeting").hidden) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))
+      return;
+    const k = e.key.toLowerCase();
+    if (k === "m") toggleMic();
+    else if (k === "v") toggleCam();
+    else if (k === "h") toggleHand();
+    else if (k === "s") toggleShare();
+    else if (k === "c") openPanel("chat");
+    else if (k === "p") openPanel("people");
+    else if (k === "w" && isHost()) toggleBoard();
+    else if (k === "k" && !$("#c-pen").hidden) $("#c-pen").click();
+  });
+
+  /* ================= beyaz tahta + ekran üzerine kalem ================= */
+  const BW = 1600,
+    BH = 900; // mantıksal genişlik/yükseklik (tüm cihazlarda aynı koordinat sistemi)
+  const SIZES = [3, 6, 12],
+    TEXT_SIZES = [28, 44, 72];
+  const isHost = () => !!S.id && S.id === S.host;
+  const r1 = (n) => Math.round(n * 10) / 10;
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const layerArr = (l) => (S.wb.layers[l] = S.wb.layers[l] || []);
+
+  // İki çizim yüzeyi: "board" (beyaz tahta) ve "ann" (paylaşılan ekranın üstündeki şeffaf kalem katmanı)
+  const board = {
+    name: "board",
+    cv: $("#bc"),
+    layer: () => "p" + S.wb.page,
+    W: BW,
+    H: () => BH,
+    bg: "#fff",
+  };
+  const ann = {
+    name: "ann",
+    cv: $("#ac"),
+    layer: () => "ann",
+    W: BW,
+    H: () => annH(),
+    bg: null,
+  };
+  board.ctx = board.cv.getContext("2d");
+  ann.ctx = ann.cv.getContext("2d");
+
+  // Ekranı paylaşan kişinin kutusu (ben paylaşıyorsam 'me')
+  function annTargetId() {
+    if (S.sharing) return "me";
+    for (const [id, p] of S.peers) if (p.state.screen) return id;
+    return null;
+  }
+  function annVideo() {
+    const id = annTargetId(),
+      t = id && S.tiles.get(id);
+    return t ? t.video : null;
+  }
+  function annH() {
+    const v = annVideo();
+    return v && v.videoWidth ? (BW * v.videoHeight) / v.videoWidth : BH;
+  }
+
+  const modeSurface = () =>
+    S.wb.open ? board : S.annMode && annTargetId() ? ann : null;
+  const canDrawOn = (sf) =>
+    sf === board ? isHost() || S.wb.allow : isHost() || S.sharing || S.wb.allow;
+
+  function setLocalVideoSource() {
+    const t = S.tiles.get("me");
+    if (!t) return;
+    const want =
+      S.sharing && S.annMode && S.screenStream ? S.screenStream : S.localStream;
+    if (t.video.srcObject !== want) t.video.srcObject = want;
+  }
+
+  function initBoard(snap) {
+    if (snap) {
+      S.wb.open = !!snap.open;
+      S.wb.allow = !!snap.allow;
+      S.wb.page = snap.page || 1;
+      S.wb.pages = snap.pages || 1;
+      S.wb.layers = snap.layers || {};
+    }
+    applyBoard();
+  }
+  function applyBoard() {
+    $("#board").hidden = !S.wb.open;
+    $(".stage").classList.toggle("boardmode", S.wb.open);
+    updateBoardUI();
+    redraw();
+  }
+
+  function syncToolbar(sf) {
+    const bar = $("#btools");
+    if (sf === ann) {
+      if (bar.parentNode !== $("#annbar")) $("#annbar").append(bar);
+      $("#annbar").hidden = false;
+    } else {
+      $("#annbar").hidden = true;
+      if (bar.parentNode !== $("#board"))
+        $("#board").insertBefore(bar, $("#bwrap"));
+    }
+  }
+
+  function updateBoardUI() {
+    const W = S.wb,
+      host = isHost(),
+      tgt = annTargetId();
+    if (!tgt) S.annMode = false;
+    const sf = modeSurface();
+    const draw = sf ? canDrawOn(sf) : false;
+    syncToolbar(sf);
+
+    document.querySelectorAll(".hostonly").forEach((el) => (el.hidden = !host));
+    $("#c-board").hidden = !host;
+    $("#c-break").hidden = !host;
+    $("#c-board").classList.toggle("active", W.open);
+    $("#c-pen").hidden = !(tgt && (host || S.sharing || W.allow));
+    $("#c-pen").classList.toggle("active", !!(S.annMode && tgt));
+    $("#b-clear").hidden = sf === ann ? !(host || S.sharing) : !host;
+    $("#b-allow-wrap").hidden = !host;
+    $("#b-allow").checked = W.allow;
+    $("#b-ro").hidden = draw || !sf;
+    $("#btools").classList.toggle("ann", sf === ann);
+    $("#btools").classList.toggle("ro", !draw);
+    board.cv.className = "bc" + (sf === board && draw ? " t-" + W.tool : " ro");
+    ann.cv.className = "ac" + (sf === ann && draw ? " t-" + W.tool : " ro");
+
+    document
+      .querySelectorAll(".tb[data-tool]")
+      .forEach((b) => b.classList.toggle("on", b.dataset.tool === W.tool));
+    document
+      .querySelectorAll(".sw")
+      .forEach((b) => b.classList.toggle("on", b.dataset.c === W.color));
+    document
+      .querySelectorAll(".sz")
+      .forEach((b) => b.classList.toggle("on", +b.dataset.s === W.size));
+    $("#b-page").textContent = `${W.page} / ${W.pages}`;
+    $("#b-prev").disabled = !host || W.page <= 1;
+    $("#b-next").disabled = !host || W.page >= W.pages;
+    const L = sf ? sf.layer() : "";
+    $("#b-undo").disabled = !W.undo.some((u) => u.layer === L);
+    $("#b-redo").disabled = !W.redo.some((u) => u.layer === L);
+  }
+
+  function toggleBoard() {
+    S.wb.open = !S.wb.open;
+    send({ type: "wb-open", open: S.wb.open });
+    applyBoard();
+  }
+  $("#c-board").onclick = toggleBoard;
+  $("#b-close").onclick = toggleBoard;
+
+  function setAnnMode(on) {
+    if (on && S.wb.open)
+      return toast("Ekran kalemi için önce beyaz tahtayı kapat");
+    S.annMode = !!on && !!annTargetId();
+    refreshControls();
+    layout();
+  }
+  $("#c-pen").onclick = () => setAnnMode(!S.annMode);
+  $("#b-annoff").onclick = () => setAnnMode(false);
+
+  /* ---- ekran kalemi katmanı: paylaşılan videonun üstüne hizala ---- */
+  const annRO = new ResizeObserver(() => fitAnn());
+  function attachAnn() {
+    const id = annTargetId(),
+      t = id && S.tiles.get(id),
+      c = ann.cv;
+    if (!t) {
+      c.hidden = true;
+      annRO.disconnect();
+      return;
+    }
+    if (c.parentNode !== t.el) t.el.append(c);
+    annRO.disconnect();
+    annRO.observe(t.el);
+    fitAnn();
+  }
+  function fitAnn() {
+    const id = annTargetId(),
+      t = id && S.tiles.get(id),
+      c = ann.cv;
+    const v = t && t.video;
+    // Kendi ekranımın önizlemesi yalnızca kalem açıkken görünür; o zaman en-boy oranı doğrudur
+    if (!t || !v || !v.videoWidth || (id === "me" && !S.annMode)) {
+      c.hidden = true;
+      return;
+    }
+    c.hidden = false;
+    const tw = t.el.clientWidth,
+      th = t.el.clientHeight,
+      va = v.videoWidth / v.videoHeight;
+    let w, h;
+    if (tw / th > va) {
+      h = th;
+      w = th * va;
+    } else {
+      w = tw;
+      h = tw / va;
+    }
+    const dpr = window.devicePixelRatio || 1;
+    c.style.left = (tw - w) / 2 + "px";
+    c.style.top = (th - h) / 2 + "px";
+    c.style.width = w + "px";
+    c.style.height = h + "px";
+    c.width = Math.max(1, Math.round(w * dpr));
+    c.height = Math.max(1, Math.round(h * dpr));
+    redraw();
+  }
+
+  /* ---- çizim ---- */
+  function drawObj(c, o) {
+    const p = o.pts;
+    if (!p || !p.length) return;
     c.save();
-    c.globalAlpha = 1 - age / 1400;
-    const g = c.createRadialGradient(l.x, l.y, 0, l.x, l.y, 26);
-    g.addColorStop(0, 'rgba(229,83,75,.9)'); g.addColorStop(1, 'rgba(229,83,75,0)');
-    c.fillStyle = g; c.beginPath(); c.arc(l.x, l.y, 26, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#E5534B'; c.beginPath(); c.arc(l.x, l.y, 7, 0, Math.PI * 2); c.fill();
-    if (l.name) {
-      c.font = '600 22px "Plus Jakarta Sans", sans-serif'; c.textBaseline = 'top';
-      c.fillText(l.name, l.x + 14, l.y + 10);
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    c.strokeStyle = o.c;
+    c.fillStyle = o.c;
+    c.lineWidth = o.w;
+    if (o.t === "pen" || o.t === "hl") {
+      if (o.t === "hl") {
+        c.globalAlpha = 0.4;
+        c.lineWidth = o.w * 4;
+        c.globalCompositeOperation = "multiply";
+      }
+      if (p.length === 1) {
+        c.beginPath();
+        c.arc(p[0][0], p[0][1], c.lineWidth / 2, 0, Math.PI * 2);
+        c.fill();
+      } else {
+        c.beginPath();
+        c.moveTo(p[0][0], p[0][1]);
+        for (let i = 1; i < p.length - 1; i++) {
+          c.quadraticCurveTo(
+            p[i][0],
+            p[i][1],
+            (p[i][0] + p[i + 1][0]) / 2,
+            (p[i][1] + p[i + 1][1]) / 2,
+          );
+        }
+        c.lineTo(p[p.length - 1][0], p[p.length - 1][1]);
+        c.stroke();
+      }
+    } else if (o.t === "line" || o.t === "arrow") {
+      const [a, b] = [p[0], p[1] || p[0]];
+      c.beginPath();
+      c.moveTo(a[0], a[1]);
+      c.lineTo(b[0], b[1]);
+      c.stroke();
+      if (o.t === "arrow") {
+        const ang = Math.atan2(b[1] - a[1], b[0] - a[0]),
+          h = Math.max(16, o.w * 4);
+        c.beginPath();
+        c.moveTo(b[0], b[1]);
+        c.lineTo(
+          b[0] - h * Math.cos(ang - 0.45),
+          b[1] - h * Math.sin(ang - 0.45),
+        );
+        c.moveTo(b[0], b[1]);
+        c.lineTo(
+          b[0] - h * Math.cos(ang + 0.45),
+          b[1] - h * Math.sin(ang + 0.45),
+        );
+        c.stroke();
+      }
+    } else if (o.t === "rect") {
+      const [a, b] = [p[0], p[1] || p[0]];
+      c.strokeRect(
+        Math.min(a[0], b[0]),
+        Math.min(a[1], b[1]),
+        Math.abs(b[0] - a[0]),
+        Math.abs(b[1] - a[1]),
+      );
+    } else if (o.t === "ellipse") {
+      const [a, b] = [p[0], p[1] || p[0]];
+      const rx = Math.abs(b[0] - a[0]) / 2,
+        ry = Math.abs(b[1] - a[1]) / 2;
+      c.beginPath();
+      c.ellipse(
+        (a[0] + b[0]) / 2,
+        (a[1] + b[1]) / 2,
+        Math.max(rx, 0.5),
+        Math.max(ry, 0.5),
+        0,
+        0,
+        Math.PI * 2,
+      );
+      c.stroke();
+    } else if (o.t === "text") {
+      c.font = `600 ${o.w}px "Plus Jakarta Sans", "Segoe UI", sans-serif`;
+      c.textBaseline = "top";
+      c.fillText(o.text || "", p[0][0], p[0][1]);
     }
     c.restore();
-  });
-  return active;
-}
-function fitBoard() {
-  const cv = board.cv, r = $('#bwrap').getBoundingClientRect();
-  if (r.width < 20 || r.height < 20) return;
-  const pad = 16, k = Math.min((r.width - pad) / BW, (r.height - pad) / BH);
-  const cssW = Math.floor(BW * k), cssH = Math.floor(BH * k), dpr = window.devicePixelRatio || 1;
-  cv.style.width = cssW + 'px'; cv.style.height = cssH + 'px';
-  cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
-  redraw();
-}
-new ResizeObserver(fitBoard).observe($('#bwrap'));
+  }
 
-/* ---- isabet testi (silgi) ---- */
-function segDist(px, py, a, b) {
-  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
-  let t = l2 ? ((px - a[0]) * dx + (py - a[1]) * dy) / l2 : 0;
-  t = Math.max(0, Math.min(1, t));
-  return Math.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy));
-}
-function hit(o, x, y, r) {
-  const p = o.pts, rr = r + (o.t === 'hl' ? o.w * 2 : o.t === 'text' ? 0 : o.w / 2);
-  if (o.t === 'pen' || o.t === 'hl') {
-    if (p.length === 1) return Math.hypot(x - p[0][0], y - p[0][1]) <= rr;
-    for (let i = 0; i < p.length - 1; i++) if (segDist(x, y, p[i], p[i + 1]) <= rr) return true;
+  let dirty = false;
+  function redraw() {
+    if (dirty) return;
+    dirty = true;
+    requestAnimationFrame(() => {
+      dirty = false;
+      let more = false;
+      if (S.wb.open) more = paintSurface(board) || more;
+      more = paintSurface(ann) || more;
+      if (more) redraw();
+    });
+  }
+  function paintSurface(sf) {
+    const cv = sf.cv,
+      c = sf.ctx,
+      W = S.wb;
+    if (cv.hidden || !cv.width) return false;
+    const s = cv.width / sf.W,
+      now = Date.now(),
+      L = sf.layer();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, cv.width, cv.height);
+    c.setTransform(s, 0, 0, s, 0, 0);
+    if (sf.bg) {
+      c.fillStyle = sf.bg;
+      c.fillRect(0, 0, sf.W, sf.H());
+    }
+    (W.layers[L] || []).forEach((o) => drawObj(c, o));
+    W.live.forEach((v, id) => {
+      if (now - v.t > 4000) return W.live.delete(id);
+      if (v.layer === L) drawObj(c, v.obj);
+    });
+    if (W.cur && W.curSf === sf) drawObj(c, W.cur);
+    let active = W.live.size > 0;
+    W.lasers.forEach((l, id) => {
+      const age = now - l.t;
+      if (age > 1400) return W.lasers.delete(id);
+      if (l.layer !== L) return;
+      active = true;
+      c.save();
+      c.globalAlpha = 1 - age / 1400;
+      const g = c.createRadialGradient(l.x, l.y, 0, l.x, l.y, 26);
+      g.addColorStop(0, "rgba(229,83,75,.9)");
+      g.addColorStop(1, "rgba(229,83,75,0)");
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(l.x, l.y, 26, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = "#E5534B";
+      c.beginPath();
+      c.arc(l.x, l.y, 7, 0, Math.PI * 2);
+      c.fill();
+      if (l.name) {
+        c.font = '600 22px "Plus Jakarta Sans", sans-serif';
+        c.textBaseline = "top";
+        c.fillText(l.name, l.x + 14, l.y + 10);
+      }
+      c.restore();
+    });
+    return active;
+  }
+  function fitBoard() {
+    const cv = board.cv,
+      r = $("#bwrap").getBoundingClientRect();
+    if (r.width < 20 || r.height < 20) return;
+    const pad = 16,
+      k = Math.min((r.width - pad) / BW, (r.height - pad) / BH);
+    const cssW = Math.floor(BW * k),
+      cssH = Math.floor(BH * k),
+      dpr = window.devicePixelRatio || 1;
+    cv.style.width = cssW + "px";
+    cv.style.height = cssH + "px";
+    cv.width = Math.round(cssW * dpr);
+    cv.height = Math.round(cssH * dpr);
+    redraw();
+  }
+  new ResizeObserver(fitBoard).observe($("#bwrap"));
+
+  /* ---- isabet testi (silgi) ---- */
+  function segDist(px, py, a, b) {
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1],
+      l2 = dx * dx + dy * dy;
+    let t = l2 ? ((px - a[0]) * dx + (py - a[1]) * dy) / l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy));
+  }
+  function hit(o, x, y, r) {
+    const p = o.pts,
+      rr = r + (o.t === "hl" ? o.w * 2 : o.t === "text" ? 0 : o.w / 2);
+    if (o.t === "pen" || o.t === "hl") {
+      if (p.length === 1) return Math.hypot(x - p[0][0], y - p[0][1]) <= rr;
+      for (let i = 0; i < p.length - 1; i++)
+        if (segDist(x, y, p[i], p[i + 1]) <= rr) return true;
+      return false;
+    }
+    if (o.t === "line" || o.t === "arrow")
+      return p[1] ? segDist(x, y, p[0], p[1]) <= rr : false;
+    if (o.t === "rect" && p[1]) {
+      const x1 = Math.min(p[0][0], p[1][0]),
+        x2 = Math.max(p[0][0], p[1][0]);
+      const y1 = Math.min(p[0][1], p[1][1]),
+        y2 = Math.max(p[0][1], p[1][1]);
+      return [
+        [
+          [x1, y1],
+          [x2, y1],
+        ],
+        [
+          [x2, y1],
+          [x2, y2],
+        ],
+        [
+          [x2, y2],
+          [x1, y2],
+        ],
+        [
+          [x1, y2],
+          [x1, y1],
+        ],
+      ].some(([a, b]) => segDist(x, y, a, b) <= rr);
+    }
+    if (o.t === "ellipse" && p[1]) {
+      const cx = (p[0][0] + p[1][0]) / 2,
+        cy = (p[0][1] + p[1][1]) / 2;
+      const rx = Math.abs(p[1][0] - p[0][0]) / 2,
+        ry = Math.abs(p[1][1] - p[0][1]) / 2;
+      if (!rx || !ry) return false;
+      return (
+        Math.abs(Math.hypot((x - cx) / rx, (y - cy) / ry) - 1) *
+          Math.min(rx, ry) <=
+        rr
+      );
+    }
+    if (o.t === "text") {
+      const w = (o.text || "").length * o.w * 0.58;
+      return (
+        x >= p[0][0] - r &&
+        x <= p[0][0] + w + r &&
+        y >= p[0][1] - r &&
+        y <= p[0][1] + o.w * 1.25 + r
+      );
+    }
     return false;
   }
-  if (o.t === 'line' || o.t === 'arrow') return p[1] ? segDist(x, y, p[0], p[1]) <= rr : false;
-  if (o.t === 'rect' && p[1]) {
-    const x1 = Math.min(p[0][0], p[1][0]), x2 = Math.max(p[0][0], p[1][0]);
-    const y1 = Math.min(p[0][1], p[1][1]), y2 = Math.max(p[0][1], p[1][1]);
-    return [[[x1, y1], [x2, y1]], [[x2, y1], [x2, y2]], [[x2, y2], [x1, y2]], [[x1, y2], [x1, y1]]]
-      .some(([a, b]) => segDist(x, y, a, b) <= rr);
-  }
-  if (o.t === 'ellipse' && p[1]) {
-    const cx = (p[0][0] + p[1][0]) / 2, cy = (p[0][1] + p[1][1]) / 2;
-    const rx = Math.abs(p[1][0] - p[0][0]) / 2, ry = Math.abs(p[1][1] - p[0][1]) / 2;
-    if (!rx || !ry) return false;
-    return Math.abs(Math.hypot((x - cx) / rx, (y - cy) / ry) - 1) * Math.min(rx, ry) <= rr;
-  }
-  if (o.t === 'text') {
-    const w = (o.text || '').length * o.w * 0.58;
-    return x >= p[0][0] - r && x <= p[0][0] + w + r && y >= p[0][1] - r && y <= p[0][1] + o.w * 1.25 + r;
-  }
-  return false;
-}
-function eraseAt(sf, x, y) {
-  const L = sf.layer(), arr = layerArr(L), ids = [];
-  for (const o of arr) if ((isHost() || o.by === S.id) && hit(o, x, y, 14)) ids.push(o.id);
-  if (!ids.length) return;
-  S.wb.layers[L] = arr.filter((o) => !ids.includes(o.id));
-  send({ type: 'wb-del', layer: L, ids });
-  redraw();
-}
-
-/* ---- işaretçi olayları (iki yüzey için ortak) ---- */
-let lastLive = 0, lastPtr = 0;
-const newId = () => S.id + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-function liveSend(sf, o) {
-  const n = Date.now();
-  if (n - lastLive < 60) return;
-  lastLive = n;
-  send({ type: 'wb-live', layer: sf.layer(), obj: o });
-}
-function sendLaser(sf, x, y, off) {
-  const n = Date.now();
-  if (!off && n - lastPtr < 40) return;
-  lastPtr = n;
-  send({ type: 'wb-ptr', layer: sf.layer(), x, y, off: !!off });
-  if (off) S.wb.lasers.delete('me'); else S.wb.lasers.set('me', { x, y, t: n, name: '', layer: sf.layer() });
-  redraw();
-}
-function commit(sf, o) {
-  const L = sf.layer();
-  layerArr(L).push(o);
-  send({ type: 'wb-add', layer: L, obj: o });
-  S.wb.undo.push({ layer: L, id: o.id });
-  S.wb.redo = [];
-  updateBoardUI(); redraw();
-}
-
-function bindSurface(sf) {
-  const cv = sf.cv;
-  const pos = (e) => {
-    const r = cv.getBoundingClientRect();
-    return [r1((e.clientX - r.left) / r.width * sf.W), r1((e.clientY - r.top) / r.height * sf.H())];
-  };
-  const end = () => {
-    const W = S.wb;
-    W.erasing = false;
-    W.lasering = false;
-    const c = W.cur;
-    if (!c || W.curSf !== sf) return;
-    W.cur = null; W.curSf = null;
-    const shape = !(c.t === 'pen' || c.t === 'hl');
-    if (shape && Math.hypot(c.pts[1][0] - c.pts[0][0], c.pts[1][1] - c.pts[0][1]) < 3) { redraw(); return; }
-    commit(sf, c);
-  };
-
-  cv.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    const W = S.wb;
-    if (modeSurface() !== sf) return;
-    if (!canDrawOn(sf)) return toast('Çizim izni öğretmende');
-    const [x, y] = pos(e);
-    if (W.tool === 'text') { e.preventDefault(); return openText(sf, x, y); }
-    cv.setPointerCapture(e.pointerId);
-    if (W.tool === 'eraser') { W.erasing = true; return eraseAt(sf, x, y); }
-    if (W.tool === 'laser') { W.lasering = true; return sendLaser(sf, x, y); }
-    W.curSf = sf;
-    W.cur = { id: newId(), t: W.tool, c: W.color, w: SIZES[W.size], pts: [[x, y]], by: S.id };
-    if (!(W.tool === 'pen' || W.tool === 'hl')) W.cur.pts.push([x, y]);
+  function eraseAt(sf, x, y) {
+    const L = sf.layer(),
+      arr = layerArr(L),
+      ids = [];
+    for (const o of arr)
+      if ((isHost() || o.by === S.id) && hit(o, x, y, 14)) ids.push(o.id);
+    if (!ids.length) return;
+    S.wb.layers[L] = arr.filter((o) => !ids.includes(o.id));
+    send({ type: "wb-del", layer: L, ids });
     redraw();
+  }
+
+  /* ---- işaretçi olayları (iki yüzey için ortak) ---- */
+  let lastLive = 0,
+    lastPtr = 0;
+  const newId = () =>
+    S.id +
+    "-" +
+    Date.now().toString(36) +
+    Math.random().toString(36).slice(2, 5);
+  function liveSend(sf, o) {
+    const n = Date.now();
+    if (n - lastLive < 60) return;
+    lastLive = n;
+    send({ type: "wb-live", layer: sf.layer(), obj: o });
+  }
+  function sendLaser(sf, x, y, off) {
+    const n = Date.now();
+    if (!off && n - lastPtr < 40) return;
+    lastPtr = n;
+    send({ type: "wb-ptr", layer: sf.layer(), x, y, off: !!off });
+    if (off) S.wb.lasers.delete("me");
+    else S.wb.lasers.set("me", { x, y, t: n, name: "", layer: sf.layer() });
+    redraw();
+  }
+  function commit(sf, o) {
+    const L = sf.layer();
+    layerArr(L).push(o);
+    send({ type: "wb-add", layer: L, obj: o });
+    S.wb.undo.push({ layer: L, id: o.id });
+    S.wb.redo = [];
+    updateBoardUI();
+    redraw();
+  }
+
+  function bindSurface(sf) {
+    const cv = sf.cv;
+    const pos = (e) => {
+      const r = cv.getBoundingClientRect();
+      return [
+        r1(((e.clientX - r.left) / r.width) * sf.W),
+        r1(((e.clientY - r.top) / r.height) * sf.H()),
+      ];
+    };
+    const end = () => {
+      const W = S.wb;
+      W.erasing = false;
+      W.lasering = false;
+      const c = W.cur;
+      if (!c || W.curSf !== sf) return;
+      W.cur = null;
+      W.curSf = null;
+      const shape = !(c.t === "pen" || c.t === "hl");
+      if (
+        shape &&
+        Math.hypot(c.pts[1][0] - c.pts[0][0], c.pts[1][1] - c.pts[0][1]) < 3
+      ) {
+        redraw();
+        return;
+      }
+      commit(sf, c);
+    };
+
+    cv.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      const W = S.wb;
+      if (modeSurface() !== sf) return;
+      if (!canDrawOn(sf)) return toast("Çizim izni öğretmende");
+      const [x, y] = pos(e);
+      if (W.tool === "text") {
+        e.preventDefault();
+        return openText(sf, x, y);
+      }
+      cv.setPointerCapture(e.pointerId);
+      if (W.tool === "eraser") {
+        W.erasing = true;
+        return eraseAt(sf, x, y);
+      }
+      if (W.tool === "laser") {
+        W.lasering = true;
+        return sendLaser(sf, x, y);
+      }
+      W.curSf = sf;
+      W.cur = {
+        id: newId(),
+        t: W.tool,
+        c: W.color,
+        w: SIZES[W.size],
+        pts: [[x, y]],
+        by: S.id,
+      };
+      if (!(W.tool === "pen" || W.tool === "hl")) W.cur.pts.push([x, y]);
+      redraw();
+    });
+    cv.addEventListener("pointermove", (e) => {
+      const W = S.wb;
+      if (modeSurface() !== sf || !canDrawOn(sf)) return;
+      const [x, y] = pos(e);
+      if (W.tool === "laser") return sendLaser(sf, x, y);
+      if (W.erasing) return eraseAt(sf, x, y);
+      const c = W.cur;
+      if (!c || W.curSf !== sf) return;
+      if (c.t === "pen" || c.t === "hl") {
+        const l = c.pts[c.pts.length - 1];
+        if (Math.hypot(x - l[0], y - l[1]) >= 1.5) c.pts.push([x, y]);
+      } else c.pts[1] = [x, y];
+      liveSend(sf, c);
+      redraw();
+    });
+    cv.addEventListener("pointerup", end);
+    cv.addEventListener("pointercancel", end);
+    cv.addEventListener("pointerleave", () => {
+      if (S.wb.tool === "laser" && modeSurface() === sf && canDrawOn(sf))
+        sendLaser(sf, 0, 0, true);
+    });
+  }
+  bindSurface(board);
+  bindSurface(ann);
+
+  /* ---- yazı aracı ---- */
+  let textDone = true;
+  function openText(sf, x, y) {
+    finishText(true);
+    const inp = $("#btext"),
+      W = S.wb;
+    sf.cv.parentNode.append(inp);
+    const k = sf.cv.getBoundingClientRect().width / sf.W;
+    inp.hidden = false;
+    inp.value = "";
+    textDone = false;
+    inp.style.left = sf.cv.offsetLeft + x * k + "px";
+    inp.style.top = sf.cv.offsetTop + y * k + "px";
+    inp.style.fontSize = TEXT_SIZES[W.size] * k + "px";
+    inp.style.color = W.color;
+    inp.dataset.x = x;
+    inp.dataset.y = y;
+    inp.dataset.sf = sf.name;
+    setTimeout(() => inp.focus(), 0);
+  }
+  function finishText(save) {
+    if (textDone) return;
+    textDone = true;
+    const inp = $("#btext"),
+      v = inp.value.trim();
+    inp.hidden = true;
+    if (save && v) {
+      const sf = inp.dataset.sf === "ann" ? ann : board;
+      commit(sf, {
+        id: newId(),
+        t: "text",
+        c: S.wb.color,
+        w: TEXT_SIZES[S.wb.size],
+        pts: [[+inp.dataset.x, +inp.dataset.y]],
+        text: v,
+        by: S.id,
+      });
+    }
+  }
+  $("#btext").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") finishText(true);
+    else if (e.key === "Escape") finishText(false);
   });
-  cv.addEventListener('pointermove', (e) => {
+  $("#btext").addEventListener("blur", () => finishText(true));
+
+  /* ---- araç çubuğu ---- */
+  document.querySelectorAll(".tb[data-tool]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        S.wb.tool = b.dataset.tool;
+        updateBoardUI();
+      }),
+  );
+  document.querySelectorAll(".sw").forEach(
+    (b) =>
+      (b.onclick = () => {
+        S.wb.color = b.dataset.c;
+        if (S.wb.tool === "eraser" || S.wb.tool === "laser") S.wb.tool = "pen";
+        updateBoardUI();
+      }),
+  );
+  document.querySelectorAll(".sz").forEach(
+    (b) =>
+      (b.onclick = () => {
+        S.wb.size = +b.dataset.s;
+        updateBoardUI();
+      }),
+  );
+
+  function undo() {
+    const sf = modeSurface(),
+      W = S.wb;
+    if (!sf) return;
+    const L = sf.layer();
+    for (let i = W.undo.length - 1; i >= 0; i--) {
+      const u = W.undo[i];
+      if (u.layer !== L) continue;
+      W.undo.splice(i, 1);
+      const arr = layerArr(L),
+        j = arr.findIndex((o) => o.id === u.id);
+      if (j < 0) continue; // başkası silmiş, bir öncekine bak
+      const [o] = arr.splice(j, 1);
+      W.redo.push({ layer: L, obj: o });
+      send({ type: "wb-del", layer: L, ids: [o.id] });
+      break;
+    }
+    updateBoardUI();
+    redraw();
+  }
+  function redo() {
+    const sf = modeSurface(),
+      W = S.wb;
+    if (!sf) return;
+    const L = sf.layer();
+    for (let i = W.redo.length - 1; i >= 0; i--) {
+      if (W.redo[i].layer !== L) continue;
+      const [r] = W.redo.splice(i, 1);
+      layerArr(L).push(r.obj);
+      send({ type: "wb-add", layer: L, obj: r.obj });
+      W.undo.push({ layer: L, id: r.obj.id });
+      break;
+    }
+    updateBoardUI();
+    redraw();
+  }
+  $("#b-undo").onclick = undo;
+  $("#b-redo").onclick = redo;
+  document.addEventListener("keydown", (e) => {
+    const sf = modeSurface();
+    if (!(e.ctrlKey || e.metaKey) || !sf || !canDrawOn(sf)) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))
+      return;
+    const k = e.key.toLowerCase();
+    if (k === "z") {
+      e.preventDefault();
+      e.shiftKey ? redo() : undo();
+    } else if (k === "y") {
+      e.preventDefault();
+      redo();
+    }
+  });
+
+  function gotoPage(n) {
     const W = S.wb;
-    if (modeSurface() !== sf || !canDrawOn(sf)) return;
-    const [x, y] = pos(e);
-    if (W.tool === 'laser') return sendLaser(sf, x, y);
-    if (W.erasing) return eraseAt(sf, x, y);
-    const c = W.cur;
-    if (!c || W.curSf !== sf) return;
-    if (c.t === 'pen' || c.t === 'hl') {
-      const l = c.pts[c.pts.length - 1];
-      if (Math.hypot(x - l[0], y - l[1]) >= 1.5) c.pts.push([x, y]);
-    } else c.pts[1] = [x, y];
-    liveSend(sf, c); redraw();
-  });
-  cv.addEventListener('pointerup', end);
-  cv.addEventListener('pointercancel', end);
-  cv.addEventListener('pointerleave', () => {
-    if (S.wb.tool === 'laser' && modeSurface() === sf && canDrawOn(sf)) sendLaser(sf, 0, 0, true);
-  });
-}
-bindSurface(board);
-bindSurface(ann);
-
-/* ---- yazı aracı ---- */
-let textDone = true;
-function openText(sf, x, y) {
-  finishText(true);
-  const inp = $('#btext'), W = S.wb;
-  sf.cv.parentNode.append(inp);
-  const k = sf.cv.getBoundingClientRect().width / sf.W;
-  inp.hidden = false; inp.value = ''; textDone = false;
-  inp.style.left = sf.cv.offsetLeft + x * k + 'px';
-  inp.style.top = sf.cv.offsetTop + y * k + 'px';
-  inp.style.fontSize = TEXT_SIZES[W.size] * k + 'px';
-  inp.style.color = W.color;
-  inp.dataset.x = x; inp.dataset.y = y; inp.dataset.sf = sf.name;
-  setTimeout(() => inp.focus(), 0);
-}
-function finishText(save) {
-  if (textDone) return;
-  textDone = true;
-  const inp = $('#btext'), v = inp.value.trim();
-  inp.hidden = true;
-  if (save && v) {
-    const sf = inp.dataset.sf === 'ann' ? ann : board;
-    commit(sf, { id: newId(), t: 'text', c: S.wb.color, w: TEXT_SIZES[S.wb.size], pts: [[+inp.dataset.x, +inp.dataset.y]], text: v, by: S.id });
+    W.page = n;
+    W.pages = Math.max(W.pages, n);
+    W.live.clear();
+    send({ type: "wb-page", page: n });
+    updateBoardUI();
+    redraw();
   }
-}
-$('#btext').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') finishText(true);
-  else if (e.key === 'Escape') finishText(false);
-});
-$('#btext').addEventListener('blur', () => finishText(true));
-
-/* ---- araç çubuğu ---- */
-document.querySelectorAll('.tb[data-tool]').forEach((b) => (b.onclick = () => { S.wb.tool = b.dataset.tool; updateBoardUI(); }));
-document.querySelectorAll('.sw').forEach((b) => (b.onclick = () => {
-  S.wb.color = b.dataset.c;
-  if (S.wb.tool === 'eraser' || S.wb.tool === 'laser') S.wb.tool = 'pen';
-  updateBoardUI();
-}));
-document.querySelectorAll('.sz').forEach((b) => (b.onclick = () => { S.wb.size = +b.dataset.s; updateBoardUI(); }));
-
-function undo() {
-  const sf = modeSurface(), W = S.wb;
-  if (!sf) return;
-  const L = sf.layer();
-  for (let i = W.undo.length - 1; i >= 0; i--) {
-    const u = W.undo[i];
-    if (u.layer !== L) continue;
-    W.undo.splice(i, 1);
-    const arr = layerArr(L), j = arr.findIndex((o) => o.id === u.id);
-    if (j < 0) continue;                       // başkası silmiş, bir öncekine bak
-    const [o] = arr.splice(j, 1);
-    W.redo.push({ layer: L, obj: o });
-    send({ type: 'wb-del', layer: L, ids: [o.id] });
-    break;
-  }
-  updateBoardUI(); redraw();
-}
-function redo() {
-  const sf = modeSurface(), W = S.wb;
-  if (!sf) return;
-  const L = sf.layer();
-  for (let i = W.redo.length - 1; i >= 0; i--) {
-    if (W.redo[i].layer !== L) continue;
-    const [r] = W.redo.splice(i, 1);
-    layerArr(L).push(r.obj);
-    send({ type: 'wb-add', layer: L, obj: r.obj });
-    W.undo.push({ layer: L, id: r.obj.id });
-    break;
-  }
-  updateBoardUI(); redraw();
-}
-$('#b-undo').onclick = undo;
-$('#b-redo').onclick = redo;
-document.addEventListener('keydown', (e) => {
-  const sf = modeSurface();
-  if (!(e.ctrlKey || e.metaKey) || !sf || !canDrawOn(sf)) return;
-  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
-  const k = e.key.toLowerCase();
-  if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
-  else if (k === 'y') { e.preventDefault(); redo(); }
-});
-
-function gotoPage(n) {
-  const W = S.wb;
-  W.page = n; W.pages = Math.max(W.pages, n);
-  W.live.clear();
-  send({ type: 'wb-page', page: n });
-  updateBoardUI(); redraw();
-}
-$('#b-prev').onclick = () => S.wb.page > 1 && gotoPage(S.wb.page - 1);
-$('#b-next').onclick = () => S.wb.page < S.wb.pages && gotoPage(S.wb.page + 1);
-$('#b-add').onclick = () => gotoPage(S.wb.pages + 1);
-$('#b-clear').onclick = () => {
-  const sf = modeSurface();
-  if (!sf) return;
-  if (!confirm(sf === ann ? 'Ekran üzerindeki tüm çizimler silinsin mi?' : 'Bu sayfadaki tüm çizimler silinsin mi?')) return;
-  const L = sf.layer();
-  S.wb.layers[L] = [];
-  S.wb.undo = S.wb.undo.filter((u) => u.layer !== L);
-  S.wb.redo = S.wb.redo.filter((u) => u.layer !== L);
-  send({ type: 'wb-clear', layer: L });
-  updateBoardUI(); redraw();
-};
-$('#b-allow').onchange = (e) => {
-  S.wb.allow = e.target.checked;
-  send({ type: 'wb-allow', allow: S.wb.allow });
-  toast(S.wb.allow ? 'Öğrenciler artık çizebilir' : 'Öğrenci çizimi kapatıldı');
-  updateBoardUI();
-};
-$('#b-save').onclick = () => {
-  const c = document.createElement('canvas');
-  c.width = BW; c.height = BH;
-  const x = c.getContext('2d');
-  x.fillStyle = '#fff'; x.fillRect(0, 0, BW, BH);
-  (S.wb.layers[board.layer()] || []).forEach((o) => drawObj(x, o));
-  c.toBlob((b) => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(b);
-    a.download = `tahta-${S.room}-sayfa-${S.wb.page}.png`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-  });
-};
-
-/* ---- sunucudan gelen tahta/kalem mesajları ---- */
-function wbMessage(m) {
-  const W = S.wb;
-  switch (m.type) {
-    case 'wb-open': W.open = m.open; applyBoard(); layout(); break;
-    case 'wb-allow':
-      W.allow = m.allow;
-      toast(m.allow ? 'Öğretmen çizim iznini açtı' : 'Çizim izni kapatıldı');
-      updateBoardUI();
-      break;
-    case 'wb-page':
-      W.page = m.page; W.pages = m.pages;
-      W.live.clear();
-      updateBoardUI(); redraw();
-      break;
-    case 'wb-add': {
-      const arr = layerArr(m.layer), i = arr.findIndex((o) => o.id === m.obj.id);
-      if (i >= 0) arr[i] = m.obj; else arr.push(m.obj);
-      W.live.delete(m.obj.id);
-      redraw();
-      break;
-    }
-    case 'wb-live': W.live.set(m.obj.id, { obj: m.obj, layer: m.layer, t: Date.now() }); redraw(); break;
-    case 'wb-del': {
-      const ids = new Set(m.ids);
-      W.layers[m.layer] = layerArr(m.layer).filter((o) => !ids.has(o.id));
-      redraw();
-      break;
-    }
-    case 'wb-clear':
-      W.layers[m.layer] = [];
-      W.undo = W.undo.filter((u) => u.layer !== m.layer);
-      W.redo = W.redo.filter((u) => u.layer !== m.layer);
-      updateBoardUI(); redraw();
-      break;
-    case 'wb-ptr': {
-      if (m.off) W.lasers.delete(m.id);
-      else { const p = S.peers.get(m.id); W.lasers.set(m.id, { x: m.x, y: m.y, t: Date.now(), name: p ? p.name : '', layer: m.layer }); }
-      redraw();
-      break;
-    }
-  }
-}
-
-/* ================= mola modu ================= */
-function beep() {
-  try {
-    const c = ctx(), o = c.createOscillator(), g = c.createGain();
-    o.frequency.value = 660; g.gain.value = 0.08;
-    o.connect(g); g.connect(c.destination);
-    o.start(); o.stop(c.currentTime + 0.35);
-  } catch {}
-}
-function tickBreak() {
-  if (!S.brk) return;
-  const left = S.brk.endsAt - Date.now();
-  if (left <= 0) {
-    if (isHost()) send({ type: 'break-end' });
-    setBreak(0);
-    return;
-  }
-  const sec = Math.ceil(left / 1000);
-  $('#b-time').textContent = pad2(Math.floor(sec / 60)) + ':' + pad2(sec % 60);
-}
-function setBreak(ms, quiet) {
-  if (ms > 0) {
-    const starting = !S.brk;
-    S.brk = { endsAt: Date.now() + ms };
-    $('#break').hidden = false;
-    const t = new Date(S.brk.endsAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
-    $('#b-until').textContent = `Saat ${t}'te devam ediyoruz`;
-    tickBreak();
-    if (starting && !quiet) {
-      toast('Mola başladı');
-      beep();
-      if (!isHost() && S.mic) { S.mic = false; applyToggles(); sendState(); renderPeople(); }   // öğrencilerin mikrofonu kapanır
-    }
-  } else if (S.brk) {
-    S.brk = null;
-    $('#break').hidden = true;
-    if (!quiet) { toast('Mola bitti, ders devam ediyor'); beep(); }
-  }
-  $('#c-break').classList.toggle('active', !!S.brk);
-}
-setInterval(tickBreak, 250);
-
-const breakPop = $('#break-pop');
-function startBreak(min) {
-  const ms = Math.round(Math.min(Math.max(min, 0.5), 120) * 60000);
-  send({ type: 'break-start', ms });
-  setBreak(ms);
-}
-$('#c-break').onclick = (e) => {
-  e.stopPropagation();
-  if (S.brk) { send({ type: 'break-end' }); setBreak(0); return; }       // mola sürüyorsa bitir
-  breakPop.hidden = !breakPop.hidden;
-};
-breakPop.querySelectorAll('button').forEach((b) => (b.onclick = () => {
-  breakPop.hidden = true;
-  let m = +b.dataset.m;
-  if (!m) m = parseFloat(String(prompt('Kaç dakika mola verilsin?', '10')).replace(',', '.'));
-  if (m > 0) startBreak(m);
-}));
-$('#b-plus').onclick = () => {
-  if (!S.brk) return;
-  const ms = S.brk.endsAt - Date.now() + 5 * 60000;
-  send({ type: 'break-start', ms });
-  setBreak(ms);
-};
-$('#b-stop').onclick = () => { send({ type: 'break-end' }); setBreak(0); };
-document.addEventListener('click', (e) => { if (!breakPop.contains(e.target)) breakPop.hidden = true; });
-
-/* ================= toplantı içinde cihaz değiştirme ================= */
-const devPop = $('#dev-pop');
-if (!('setSinkId' in HTMLMediaElement.prototype)) $('#dspeaker-wrap').hidden = true;
-if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) $('#c-share').hidden = true;   // örn. telefonlar
-
-async function fillDevPop() {
-  let list = [];
-  try { list = await navigator.mediaDevices.enumerateDevices(); } catch {}
-  const fill = (sel, kind, cur, label) => {
-    const items = list.filter((d) => d.kind === kind);
-    sel.innerHTML = '';
-    if (!items.length) { sel.add(new Option('Bulunamadı', '')); sel.disabled = true; return; }
-    sel.disabled = false;
-    items.forEach((d, i) => sel.add(new Option(d.label || `${label} ${i + 1}`, d.deviceId)));
-    sel.value = items.some((d) => d.deviceId === cur) ? cur : items[0].deviceId;
+  $("#b-prev").onclick = () => S.wb.page > 1 && gotoPage(S.wb.page - 1);
+  $("#b-next").onclick = () =>
+    S.wb.page < S.wb.pages && gotoPage(S.wb.page + 1);
+  $("#b-add").onclick = () => gotoPage(S.wb.pages + 1);
+  $("#b-clear").onclick = () => {
+    const sf = modeSurface();
+    if (!sf) return;
+    if (
+      !confirm(
+        sf === ann
+          ? "Ekran üzerindeki tüm çizimler silinsin mi?"
+          : "Bu sayfadaki tüm çizimler silinsin mi?",
+      )
+    )
+      return;
+    const L = sf.layer();
+    S.wb.layers[L] = [];
+    S.wb.undo = S.wb.undo.filter((u) => u.layer !== L);
+    S.wb.redo = S.wb.redo.filter((u) => u.layer !== L);
+    send({ type: "wb-clear", layer: L });
+    updateBoardUI();
+    redraw();
   };
-  fill($('#dsel-video'), 'videoinput', S.devices.video, 'Kamera');
-  fill($('#dsel-audio'), 'audioinput', S.devices.audio, 'Mikrofon');
-  fill($('#dsel-speaker'), 'audiooutput', S.devices.speaker, 'Hoparlör');
-}
-$('#devbtn').onclick = async (e) => {
-  e.stopPropagation();
-  devPop.hidden = !devPop.hidden;
-  if (!devPop.hidden) await fillDevPop();
-};
-document.addEventListener('click', (e) => { if (!devPop.hidden && !devPop.contains(e.target)) devPop.hidden = true; });
+  $("#b-allow").onchange = (e) => {
+    S.wb.allow = e.target.checked;
+    send({ type: "wb-allow", allow: S.wb.allow });
+    toast(
+      S.wb.allow ? "Öğrenciler artık çizebilir" : "Öğrenci çizimi kapatıldı",
+    );
+    updateBoardUI();
+  };
+  $("#b-save").onclick = () => {
+    const c = document.createElement("canvas");
+    c.width = BW;
+    c.height = BH;
+    const x = c.getContext("2d");
+    x.fillStyle = "#fff";
+    x.fillRect(0, 0, BW, BH);
+    (S.wb.layers[board.layer()] || []).forEach((o) => drawObj(x, o));
+    c.toBlob((b) => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(b);
+      a.download = `tahta-${S.room}-sayfa-${S.wb.page}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    });
+  };
 
-async function switchDevice(kind, deviceId) {
-  if (!deviceId || !navigator.mediaDevices) return;
-  const c = kind === 'audio'
-    ? { audio: { deviceId: { exact: deviceId }, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }
-    : { video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } };
-  let ns;
-  try { ns = await navigator.mediaDevices.getUserMedia(c); } catch { return toast('Cihaz açılamadı'); }
-  const nt = ns.getTracks()[0];
-  const old = kind === 'audio' ? S.localStream.getAudioTracks()[0] : S.localStream.getVideoTracks()[0];
-  if (old) { S.localStream.removeTrack(old); old.stop(); }
-  S.localStream.addTrack(nt);
-  S.devices[kind] = deviceId;
-  if (kind === 'audio') {
-    S.peers.forEach((p) => p.senders.audio.replaceTrack(nt));
-    meters.delete('me'); watch('me', S.localStream);
-  } else if (!S.sharing) {
-    S.peers.forEach((p) => p.senders.video.replaceTrack(nt));
+  /* ---- sunucudan gelen tahta/kalem mesajları ---- */
+  function wbMessage(m) {
+    const W = S.wb;
+    switch (m.type) {
+      case "wb-open":
+        W.open = m.open;
+        applyBoard();
+        layout();
+        break;
+      case "wb-allow":
+        W.allow = m.allow;
+        toast(m.allow ? "Öğretmen çizim iznini açtı" : "Çizim izni kapatıldı");
+        updateBoardUI();
+        break;
+      case "wb-page":
+        W.page = m.page;
+        W.pages = m.pages;
+        W.live.clear();
+        updateBoardUI();
+        redraw();
+        break;
+      case "wb-add": {
+        const arr = layerArr(m.layer),
+          i = arr.findIndex((o) => o.id === m.obj.id);
+        if (i >= 0) arr[i] = m.obj;
+        else arr.push(m.obj);
+        W.live.delete(m.obj.id);
+        redraw();
+        break;
+      }
+      case "wb-live":
+        W.live.set(m.obj.id, { obj: m.obj, layer: m.layer, t: Date.now() });
+        redraw();
+        break;
+      case "wb-del": {
+        const ids = new Set(m.ids);
+        W.layers[m.layer] = layerArr(m.layer).filter((o) => !ids.has(o.id));
+        redraw();
+        break;
+      }
+      case "wb-clear":
+        W.layers[m.layer] = [];
+        W.undo = W.undo.filter((u) => u.layer !== m.layer);
+        W.redo = W.redo.filter((u) => u.layer !== m.layer);
+        updateBoardUI();
+        redraw();
+        break;
+      case "wb-ptr": {
+        if (m.off) W.lasers.delete(m.id);
+        else {
+          const p = S.peers.get(m.id);
+          W.lasers.set(m.id, {
+            x: m.x,
+            y: m.y,
+            t: Date.now(),
+            name: p ? p.name : "",
+            layer: m.layer,
+          });
+        }
+        redraw();
+        break;
+      }
+    }
   }
-  applyToggles();
-  sendState();
-  renderPeople();
-}
-$('#dsel-video').onchange = (e) => switchDevice('video', e.target.value);
-$('#dsel-audio').onchange = (e) => switchDevice('audio', e.target.value);
-$('#dsel-speaker').onchange = (e) => {
-  S.devices.speaker = e.target.value;
-  S.tiles.forEach((t, id) => id !== 'me' && t.video.setSinkId && t.video.setSinkId(S.devices.speaker).catch(() => {}));
-};
 
-/* ================= başlat ================= */
-startMedia();
+  /* ================= mola modu ================= */
+  function beep() {
+    try {
+      const c = ctx(),
+        o = c.createOscillator(),
+        g = c.createGain();
+      o.frequency.value = 660;
+      g.gain.value = 0.08;
+      o.connect(g);
+      g.connect(c.destination);
+      o.start();
+      o.stop(c.currentTime + 0.35);
+    } catch {}
+  }
+  function tickBreak() {
+    if (!S.brk) return;
+    const left = S.brk.endsAt - Date.now();
+    if (left <= 0) {
+      if (isHost()) send({ type: "break-end" });
+      setBreak(0);
+      return;
+    }
+    const sec = Math.ceil(left / 1000);
+    $("#b-time").textContent =
+      pad2(Math.floor(sec / 60)) + ":" + pad2(sec % 60);
+  }
+  function setBreak(ms, quiet) {
+    if (ms > 0) {
+      const starting = !S.brk;
+      S.brk = { endsAt: Date.now() + ms };
+      $("#break").hidden = false;
+      const t = new Date(S.brk.endsAt).toLocaleTimeString("tr-TR", {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      $("#b-until").textContent = `Saat ${t}'te devam ediyoruz`;
+      tickBreak();
+      if (starting && !quiet) {
+        toast("Mola başladı");
+        beep();
+        if (!isHost() && S.mic) {
+          S.mic = false;
+          applyToggles();
+          sendState();
+          renderPeople();
+        } // öğrencilerin mikrofonu kapanır
+      }
+    } else if (S.brk) {
+      S.brk = null;
+      $("#break").hidden = true;
+      if (!quiet) {
+        toast("Mola bitti, ders devam ediyor");
+        beep();
+      }
+    }
+    $("#c-break").classList.toggle("active", !!S.brk);
+  }
+  setInterval(tickBreak, 250);
+
+  const breakPop = $("#break-pop");
+  function startBreak(min) {
+    const ms = Math.round(Math.min(Math.max(min, 0.5), 120) * 60000);
+    send({ type: "break-start", ms });
+    setBreak(ms);
+  }
+  $("#c-break").onclick = (e) => {
+    e.stopPropagation();
+    if (S.brk) {
+      send({ type: "break-end" });
+      setBreak(0);
+      return;
+    } // mola sürüyorsa bitir
+    breakPop.hidden = !breakPop.hidden;
+  };
+  breakPop.querySelectorAll("button").forEach(
+    (b) =>
+      (b.onclick = () => {
+        breakPop.hidden = true;
+        let m = +b.dataset.m;
+        if (!m)
+          m = parseFloat(
+            String(prompt("Kaç dakika mola verilsin?", "10")).replace(",", "."),
+          );
+        if (m > 0) startBreak(m);
+      }),
+  );
+  $("#b-plus").onclick = () => {
+    if (!S.brk) return;
+    const ms = S.brk.endsAt - Date.now() + 5 * 60000;
+    send({ type: "break-start", ms });
+    setBreak(ms);
+  };
+  $("#b-stop").onclick = () => {
+    send({ type: "break-end" });
+    setBreak(0);
+  };
+  document.addEventListener("click", (e) => {
+    if (!breakPop.contains(e.target)) breakPop.hidden = true;
+  });
+
+  /* ================= toplantı içinde cihaz değiştirme ================= */
+  const devPop = $("#dev-pop");
+  if (!("setSinkId" in HTMLMediaElement.prototype))
+    $("#dspeaker-wrap").hidden = true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia)
+    $("#c-share").hidden = true; // örn. telefonlar
+
+  async function fillDevPop() {
+    let list = [];
+    try {
+      list = await navigator.mediaDevices.enumerateDevices();
+    } catch {}
+    const fill = (sel, kind, cur, label) => {
+      const items = list.filter((d) => d.kind === kind);
+      sel.innerHTML = "";
+      if (!items.length) {
+        sel.add(new Option("Bulunamadı", ""));
+        sel.disabled = true;
+        return;
+      }
+      sel.disabled = false;
+      items.forEach((d, i) =>
+        sel.add(new Option(d.label || `${label} ${i + 1}`, d.deviceId)),
+      );
+      sel.value = items.some((d) => d.deviceId === cur)
+        ? cur
+        : items[0].deviceId;
+    };
+    fill($("#dsel-video"), "videoinput", S.devices.video, "Kamera");
+    fill($("#dsel-audio"), "audioinput", S.devices.audio, "Mikrofon");
+    fill($("#dsel-speaker"), "audiooutput", S.devices.speaker, "Hoparlör");
+  }
+  $("#devbtn").onclick = async (e) => {
+    e.stopPropagation();
+    devPop.hidden = !devPop.hidden;
+    if (!devPop.hidden) await fillDevPop();
+  };
+  document.addEventListener("click", (e) => {
+    if (!devPop.hidden && !devPop.contains(e.target)) devPop.hidden = true;
+  });
+
+  async function switchDevice(kind, deviceId) {
+    if (!deviceId || !navigator.mediaDevices) return;
+    const c =
+      kind === "audio"
+        ? {
+            audio: {
+              deviceId: { exact: deviceId },
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+          }
+        : {
+            video: {
+              deviceId: { exact: deviceId },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+              frameRate: { ideal: 30 },
+            },
+          };
+    let ns;
+    try {
+      ns = await navigator.mediaDevices.getUserMedia(c);
+    } catch {
+      return toast("Cihaz açılamadı");
+    }
+    const nt = ns.getTracks()[0];
+    const old =
+      kind === "audio"
+        ? S.localStream.getAudioTracks()[0]
+        : S.localStream.getVideoTracks()[0];
+    if (old) {
+      S.localStream.removeTrack(old);
+      old.stop();
+    }
+    S.localStream.addTrack(nt);
+    S.devices[kind] = deviceId;
+    if (kind === "audio") {
+      S.peers.forEach((p) => p.senders.audio.replaceTrack(nt));
+      meters.delete("me");
+      watch("me", S.localStream);
+    } else if (!S.sharing) {
+      S.peers.forEach((p) => p.senders.video.replaceTrack(nt));
+    }
+    applyToggles();
+    sendState();
+    renderPeople();
+  }
+  $("#dsel-video").onchange = (e) => switchDevice("video", e.target.value);
+  $("#dsel-audio").onchange = (e) => switchDevice("audio", e.target.value);
+  $("#dsel-speaker").onchange = (e) => {
+    S.devices.speaker = e.target.value;
+    S.tiles.forEach(
+      (t, id) =>
+        id !== "me" &&
+        t.video.setSinkId &&
+        t.video.setSinkId(S.devices.speaker).catch(() => {}),
+    );
+  };
+
+  /* ================= başlat ================= */
+  startMedia();
 })();

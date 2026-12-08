@@ -9,6 +9,17 @@ const { WebSocketServer } = require("ws");
 
 const PORT = process.env.PORT || 3000;
 const MAX_PEERS = Number(process.env.MAX_PEERS || 8); // mesh mimarisinde 6-8 kişi idealdir
+const TEACHER_KEY = process.env.TEACHER_KEY || "";
+if (!TEACHER_KEY)
+  console.warn("UYARI: TEACHER_KEY tanımlı değil, kimse yeni oda açamaz!");
+const keyOk = (k) => {
+  const a = crypto
+    .createHash("sha256")
+    .update(String(k || ""))
+    .digest();
+  const b = crypto.createHash("sha256").update(TEACHER_KEY).digest();
+  return !!TEACHER_KEY && crypto.timingSafeEqual(a, b);
+};
 const GRACE_MS = Number(process.env.GRACE_MS || 60000); // kopan kişi bu süre içinde geri dönerse aynı oturumdan devam eder
 
 process.on("uncaughtException", (e) => console.error("Beklenmeyen hata:", e));
@@ -287,7 +298,16 @@ wss.on("connection", (ws) => {
     }
 
     // 2) Yeni katılım
+    if (msg.key && !keyOk(msg.key)) {
+      sendWs(ws, { type: "bad-key" });
+      return ws.close();
+    }
     let r = rooms.get(roomId);
+    if (!r && !keyOk(msg.key)) {
+      // oda yok: sadece öğretmen anahtarı olan oda açabilir
+      sendWs(ws, { type: "wait" });
+      return ws.close();
+    }
     if (r && r.peers.size >= MAX_PEERS) {
       sendWs(ws, { type: "full", max: MAX_PEERS });
       return ws.close();
