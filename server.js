@@ -46,7 +46,15 @@ let cfCache = { at: 0, list: [] };
 async function cloudflareTurn() {
   const id = process.env.CF_TURN_KEY_ID,
     token = process.env.CF_TURN_API_TOKEN;
-  if (!id || !token) return null;
+  if (!id || !token) {
+    if (!cloudflareTurn.warned) {
+      cloudflareTurn.warned = true;
+      console.warn(
+        "CF_TURN_KEY_ID / CF_TURN_API_TOKEN tanımlı değil, TURN yok!",
+      );
+    }
+    return null;
+  }
   if (cfCache.list.length && Date.now() - cfCache.at < 6 * 3600 * 1000)
     return cfCache.list;
   try {
@@ -59,15 +67,20 @@ async function cloudflareTurn() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ ttl: 86400 }),
+        signal: AbortSignal.timeout(5000),
       },
     );
-    const j = await r.json();
+    const j = await r.json().catch(() => ({}));
     const list = normalize(j.iceServers);
     if (list.length) {
       cfCache = { at: Date.now(), list };
       return list;
     }
-    console.error("Cloudflare TURN beklenmeyen yanıt verdi:", r.status);
+    console.error(
+      "Cloudflare TURN beklenmeyen yanıt verdi:",
+      r.status,
+      JSON.stringify(j).slice(0, 300),
+    );
   } catch (e) {
     console.error("Cloudflare TURN hatası:", e.message);
   }
@@ -82,7 +95,9 @@ async function getTurnServers() {
     if (turnCache.list.length && Date.now() - turnCache.at < 10 * 60 * 1000)
       return turnCache.list;
     try {
-      const r = await fetch(process.env.TURN_API_URL);
+      const r = await fetch(process.env.TURN_API_URL, {
+        signal: AbortSignal.timeout(5000),
+      });
       const list = normalize(await r.json());
       if (list.length) turnCache = { at: Date.now(), list };
       else console.error("TURN API beklenmeyen yanıt verdi");
@@ -178,8 +193,10 @@ function removePeer(room, peer) {
     return;
   }
   if (room.host === peer.id) {
-    const online = [...room.peers.values()].find((p) => isOpen(p.ws));
-    room.host = (online || room.peers.values().next().value).id;
+    // yöneticilik asla öğrenciye geçmez; öğretmen yoksa boş kalır, öğretmen dönünce alır
+    const ts = [...room.peers.values()].filter((p) => p.teacher);
+    const t = ts.find((p) => isOpen(p.ws)) || ts[0];
+    room.host = t ? t.id : null;
   }
   broadcast(room, { type: "peer-left", id: peer.id, host: room.host });
 }
@@ -298,7 +315,8 @@ wss.on("connection", (ws) => {
     }
 
     // 2) Yeni katılım
-    if (msg.key && !keyOk(msg.key)) {
+    const hasKey = !!msg.key;
+    if (hasKey && !keyOk(msg.key)) {
       sendWs(ws, { type: "bad-key" });
       return ws.close();
     }
@@ -332,8 +350,9 @@ wss.on("connection", (ws) => {
       queue: [],
       timer: null,
       gone: false,
+      teacher: keyOk(msg.key),
     };
-    if (!room.host) room.host = me.id;
+    if (me.teacher && !room.host) room.host = me.id;
     const others = [...room.peers.values()].map(pub);
     room.peers.set(me.id, me);
     sendWs(ws, {
@@ -345,7 +364,11 @@ wss.on("connection", (ws) => {
       wb: snapshot(room),
       brk: brkLeft(room),
     });
-    broadcast(room, { type: "peer-joined", peer: pub(me) }, me.id);
+    broadcast(
+      room,
+      { type: "peer-joined", peer: pub(me), host: room.host },
+      me.id,
+    );
   }
 
   ws.on("message", (raw) => {

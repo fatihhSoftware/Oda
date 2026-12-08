@@ -587,11 +587,14 @@
         setBreak(m.ms);
         break;
       case "peer-joined":
+        if (m.host !== undefined) S.host = m.host;
         addPeer(m.peer);
         toast(`${m.peer.name} katıldı`);
         sysMsg(`${m.peer.name} katıldı`);
         layout();
         renderPeople();
+        updateAllTiles();
+        updateBoardUI();
         break;
       case "peer-left": {
         const p = S.peers.get(m.id);
