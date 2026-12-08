@@ -202,6 +202,40 @@
   $("#room").value = urlRoom || newCode();
   $("#name").value = localStorage.getItem("oda-name") || "";
   $("#new-code").onclick = () => ($("#room").value = newCode());
+
+  /* --- öğrenci / öğretmen giriş görünümü --- */
+  function joinMsg(text, info) {
+    const el = $("#join-msg");
+    el.hidden = !text;
+    el.textContent = text || "";
+    el.classList.toggle("info", !!info);
+  }
+  function showTeacher(on) {
+    $("#teacher-box").hidden = !on;
+    $("#teacher-toggle").textContent = on
+      ? "Öğretmen girişini kapat"
+      : "Öğretmen girişi";
+    if (!on) $("#key").value = "";
+  }
+  $("#teacher-toggle").onclick = () => {
+    showTeacher($("#teacher-box").hidden);
+    if (!$("#teacher-box").hidden) $("#key").focus();
+  };
+  if (urlRoom) {
+    // öğrenci bağlantısı: sade ekran
+    $("#new-code").hidden = true;
+    $("#room").readOnly = true;
+    $("#join-title").textContent = "Derse katıl";
+    $("#join").textContent = "Derse katıl";
+    $("#join-hint").textContent =
+      "Öğretmenin gönderdiği bağlantıyla geldin. Adını yazıp katılman yeterli.";
+  } else {
+    showTeacher(true); // ana sayfa: öğretmen anahtarı açık
+  }
+  $("#key").addEventListener(
+    "keydown",
+    (e) => e.key === "Enter" && $("#join").click(),
+  );
   if (!("setSinkId" in HTMLMediaElement.prototype))
     $("#speaker-wrap").hidden = true;
 
@@ -402,6 +436,8 @@
     S.room = room;
     S.name = $("#name").value.trim() || "Misafir";
     S.key = $("#key").value.trim();
+    clearTimeout(S.waitTimer);
+    joinMsg("");
     localStorage.setItem("oda-name", S.name);
     if (ac) ac.resume();
     $("#join").disabled = true;
@@ -644,14 +680,28 @@
         leave();
         break;
       case "wait":
-        alert("Bu oda henüz açılmadı. Öğretmen girince tekrar dene.");
-        if (S.joined) leave();
-        else $("#join").disabled = false;
+        if (S.joined) {
+          alert("Oda kapandı. Öğretmen girince tekrar dene.");
+          leave();
+          break;
+        }
+        $("#join").disabled = false;
+        joinMsg(
+          "Öğretmen henüz derse girmedi. Girdiği anda otomatik olarak katılacaksın, bu sayfayı açık bırak.",
+          true,
+        );
+        S.waitTimer = setTimeout(() => $("#join").click(), 4000); // oda açılınca kendiliğinden gir
         break;
       case "bad-key":
-        alert("Öğretmen anahtarı yanlış.");
-        if (S.joined) leave();
-        else $("#join").disabled = false;
+        if (S.joined) {
+          alert("Öğretmen anahtarı yanlış.");
+          leave();
+          break;
+        }
+        $("#join").disabled = false;
+        showTeacher(true);
+        joinMsg("Öğretmen anahtarı yanlış, tekrar dene.");
+        $("#key").select();
         break;
       case "full":
         alert("Bu oda dolu.");
