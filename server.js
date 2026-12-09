@@ -492,7 +492,19 @@ wss.on("connection", (ws) => {
       case "wb-bg-clear": {
         if (!isHost) break;
         room.wb.bg.clear();
-        broadcast(room, { type: "wb-bg-clear" }, me.id);
+        // belgeyle gelen boş sayfalar kalmasın: çizim olan en yüksek sayfaya kadar tut
+        let used = 1;
+        for (const [k, v] of room.wb.layers) {
+          const m = /^p(\d+)$/.exec(k);
+          if (m && v.length) used = Math.max(used, +m[1]);
+        }
+        room.wb.pages = used;
+        if (room.wb.page > used) room.wb.page = used;
+        broadcast(
+          room,
+          { type: "wb-bg-clear", pages: used, page: room.wb.page },
+          me.id,
+        );
         break;
       }
       case "wb-allow": {

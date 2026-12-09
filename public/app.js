@@ -5,6 +5,10 @@
   const $ = (s, r = document) => r.querySelector(s);
   const ICONS = {
     file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+    ok: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    warn: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    err: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
     mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>',
     "mic-off":
       '<line x1="2" x2="22" y1="2" y2="22"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" x2="12" y1="19" y2="22"/>',
@@ -80,12 +84,130 @@
   const avatarColor = (s) => `hsl(${hue(s)} 38% 40%)`;
   const stopStream = (s) => s && s.getTracks().forEach((t) => t.stop());
 
-  function toast(text) {
-    const t = document.createElement("div");
-    t.className = "toast";
-    t.textContent = text;
-    $("#toasts").append(t);
-    setTimeout(() => t.remove(), 3200);
+  const KIND_COLOR = {
+    ok: "#3FBF7F",
+    warn: "#F2B84B",
+    err: "#FF6B63",
+    info: "#6FA8FF",
+  };
+
+  /* Bildirim: kind = ok | warn | err | info. key verilirse aynı anahtarlı bildirim yerinde güncellenir. */
+  function toast(text, kind = "info", key) {
+    const box = $("#toasts");
+    let t = key ? box.querySelector(`[data-key="${key}"]`) : null;
+    if (!t) {
+      t = document.createElement("div");
+      if (key) t.dataset.key = key;
+      t.onclick = () => dismissToast(t);
+      t.innerHTML = '<span class="ti"></span><span class="tx"></span>';
+      box.append(t);
+      while (box.children.length > 4) box.firstChild.remove();
+    }
+    t.className = "toast tk-" + kind;
+    t.setAttribute("role", kind === "err" ? "alert" : "status");
+    $(".ti", t).innerHTML = icon(kind, 18);
+    $(".tx", t).textContent = text;
+    clearTimeout(t._t);
+    t._t = setTimeout(
+      () => dismissToast(t),
+      kind === "err" || kind === "warn" ? 5500 : 3200,
+    );
+  }
+  function dismissToast(t) {
+    if (!t.isConnected) return;
+    t.classList.add("out");
+    setTimeout(() => t.remove(), 200);
+  }
+
+  /* Diyalog: alert/confirm/prompt yerine. Seçilen düğmenin value değerini döner (Esc/dışarı tıklama = cancelValue). */
+  function askDialog({
+    title,
+    text = "",
+    kind = "info",
+    buttons,
+    input = null,
+    cancelValue = null,
+  }) {
+    buttons = buttons || [{ label: "Tamam", value: true, style: "primary" }];
+    return new Promise((resolve) => {
+      const prev = document.activeElement;
+      const back = document.createElement("div");
+      back.className = "dlg-back";
+      back.innerHTML = `<div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dlg-t">
+      <div class="dlg-h" style="--tc:${KIND_COLOR[kind] || KIND_COLOR.info}"><span class="ti">${icon(kind, 22)}</span><h3 id="dlg-t"></h3></div>
+      <p class="dlg-p"></p><div class="dlg-in"></div><div class="dlg-b"></div></div>`;
+      $("h3", back).textContent = title;
+      const p = $(".dlg-p", back);
+      if (text) p.textContent = text;
+      else p.remove();
+      let inp = null;
+      if (input) {
+        inp = document.createElement("input");
+        Object.entries(input).forEach(([k, v]) => inp.setAttribute(k, v));
+        $(".dlg-in", back).append(inp);
+      } else $(".dlg-in", back).remove();
+      function onKey(e) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          done(cancelValue);
+        } else if (e.key === "Enter" && inp && document.activeElement === inp) {
+          e.preventDefault();
+          e.stopPropagation();
+          main && main.click();
+        }
+      }
+      function done(v) {
+        document.removeEventListener("keydown", onKey, true);
+        back.remove();
+        try {
+          prev && prev.focus && prev.focus();
+        } catch {}
+        resolve(v);
+      }
+      const btns = buttons.map((b) => {
+        const el = document.createElement("button");
+        el.type = "button";
+        el.className = "db-" + (b.style || "ghost");
+        el.textContent = b.label;
+        el.onclick = () =>
+          done(b.value === "input" && inp ? inp.value : b.value);
+        $(".dlg-b", back).append(el);
+        return el;
+      });
+      if (buttons.length > 2) $(".dlg-b", back).classList.add("many");
+      const main =
+        btns.find((e) => e.className === "db-primary") ||
+        btns.find((e) => e.className === "db-danger");
+      document.addEventListener("keydown", onKey, true);
+      back.addEventListener("mousedown", (e) => {
+        if (e.target === back) done(cancelValue);
+      });
+      document.body.append(back);
+      const first =
+        inp || btns.find((e) => e.className === "db-primary") || btns[0];
+      first.focus();
+      if (inp) inp.select();
+    });
+  }
+  const notice = (title, text, kind = "info") =>
+    askDialog({ title, text, kind });
+  const confirmDialog = (title, text, okLabel, danger = false) =>
+    askDialog({
+      title,
+      text,
+      kind: "warn",
+      cancelValue: false,
+      buttons: [
+        { label: "Vazgeç", value: false, style: "ghost" },
+        { label: okLabel, value: true, style: danger ? "danger" : "primary" },
+      ],
+    });
+  // Sunucu bizi dışarı attığında: yeniden bağlanmayı durdur, mesajı göster, sonra çık
+  function freezeSession() {
+    S.leaving = true;
+    clearTimeout(S.rt);
+    clearInterval(S.hb);
   }
 
   /* ================= durum ================= */
@@ -207,11 +329,20 @@
   $("#new-code").onclick = () => ($("#room").value = newCode());
 
   /* --- öğrenci / öğretmen giriş görünümü --- */
-  function joinMsg(text, info) {
+  function joinMsg(text, kind) {
     const el = $("#join-msg");
     el.hidden = !text;
-    el.textContent = text || "";
-    el.classList.toggle("info", !!info);
+    if (!text) {
+      el.textContent = "";
+      return;
+    }
+    const k = kind === true || kind === "info" ? "info" : "err";
+    el.className = "lmsg " + k;
+    el.innerHTML = `<span class="ti">${icon(k, 18)}</span><span class="lt"></span>`;
+    $(".lt", el).textContent = text;
+    try {
+      el.scrollIntoView({ block: "center", behavior: "smooth" });
+    } catch {} // telefonda aşağıda kalmasın
   }
   function showTeacher(on) {
     $("#teacher-box").hidden = !on;
@@ -391,14 +522,22 @@
   }
 
   function toggleMic() {
-    if (!S.hasAudio) return toast("Mikrofon bulunamadı");
+    if (!S.hasAudio)
+      return toast(
+        "Mikrofon bulunamadı. Cihazı takıp tarayıcıdan mikrofon iznini kontrol et.",
+        "err",
+      );
     S.mic = !S.mic;
     applyToggles();
     if (S.ws) sendState();
     renderPeople();
   }
   function toggleCam() {
-    if (!S.hasVideo) return toast("Kamera bulunamadı");
+    if (!S.hasVideo)
+      return toast(
+        "Kamera bulunamadı. Cihazı takıp tarayıcıdan kamera iznini kontrol et.",
+        "err",
+      );
     S.cam = !S.cam;
     applyToggles();
     if (S.ws) sendState();
@@ -598,7 +737,7 @@
     setBreak(m.brk || 0, true);
     startHeartbeat();
     if (!first) {
-      toast("Bağlantı yeniden kuruldu");
+      toast("Bağlantı yeniden kuruldu", "ok");
       sendState();
     }
     updateAllTiles();
@@ -628,7 +767,7 @@
       case "peer-joined":
         if (m.host !== undefined) S.host = m.host;
         addPeer(m.peer);
-        toast(`${m.peer.name} katıldı`);
+        toast(`${m.peer.name} katıldı`, "info");
         sysMsg(`${m.peer.name} katıldı`);
         layout();
         renderPeople();
@@ -638,7 +777,7 @@
       case "peer-left": {
         const p = S.peers.get(m.id);
         if (p) {
-          toast(`${p.name} ayrıldı`);
+          toast(`${p.name} ayrıldı`, "info");
           sysMsg(`${p.name} ayrıldı`);
         }
         removePeer(m.id);
@@ -656,7 +795,8 @@
       case "state": {
         const p = S.peers.get(m.id);
         if (!p) break;
-        if (!p.state.hand && m.state.hand) toast(`${p.name} elini kaldırdı`);
+        if (!p.state.hand && m.state.hand)
+          toast(`${p.name} elini kaldırdı`, "info");
         p.state = m.state;
         updateTile(m.id);
         layout();
@@ -675,17 +815,25 @@
           applyToggles();
           sendState();
           renderPeople();
-          toast("Öğretmen herkesi sessize aldı");
+          toast("Öğretmen herkesi sessize aldı", "info");
         }
         break;
       case "kicked":
-        alert("Öğretmen seni toplantıdan çıkardı.");
-        leave();
+        freezeSession();
+        notice(
+          "Toplantıdan çıkarıldın",
+          "Öğretmen seni bu toplantıdan çıkardı.",
+          "warn",
+        ).then(leave);
         break;
       case "wait":
         if (S.joined) {
-          alert("Oda kapandı. Öğretmen girince tekrar dene.");
-          leave();
+          freezeSession();
+          notice(
+            "Oda kapandı",
+            "Öğretmen odadan ayrıldı. Öğretmen yeniden girince bağlantıyla tekrar katılabilirsin.",
+            "info",
+          ).then(leave);
           break;
         }
         $("#join").disabled = false;
@@ -697,8 +845,12 @@
         break;
       case "bad-key":
         if (S.joined) {
-          alert("Öğretmen anahtarı yanlış.");
-          leave();
+          freezeSession();
+          notice(
+            "Anahtar geçersiz",
+            "Öğretmen anahtarı doğrulanamadı. Yeniden giriş yap.",
+            "err",
+          ).then(leave);
           break;
         }
         $("#join").disabled = false;
@@ -707,7 +859,11 @@
         $("#key").select();
         break;
       case "full":
-        alert("Bu oda dolu.");
+        notice(
+          "Oda dolu",
+          "Bu odada yer kalmadı. Öğretmenden yer açmasını iste.",
+          "warn",
+        );
         $("#join").disabled = false;
         break;
       default:
@@ -1002,7 +1158,10 @@
   async function toggleShare() {
     if (S.sharing) return stopShare();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia)
-      return toast("Bu tarayıcı ekran paylaşımını desteklemiyor");
+      return toast(
+        "Bu tarayıcı ekran paylaşımını desteklemiyor. Güncel Chrome, Edge veya Firefox kullan.",
+        "err",
+      );
     const gdm = (o) => navigator.mediaDevices.getDisplayMedia(o);
     try {
       // selfBrowserSurface: Oda sekmesi seçenek listesinde çıkmaz (odanın kendi üstünde görünmesi biter)
@@ -1046,11 +1205,16 @@
     sendState();
     renderPeople();
     layout();
-    toast(
-      surf === "monitor"
-        ? "Tüm ekran paylaşılıyor. Ders materyalini öne al; Oda penceresi görünürse öğrenci kendini iç içe görür"
-        : "Kalem açık. Çizimler izleyenlerde ekranın üstünde görünür",
-    );
+    if (surf === "monitor")
+      toast(
+        "Tüm ekran paylaşılıyor. Oda penceresi görünürse öğrenci kendini iç içe görür; küçültme, yanda aç.",
+        "warn",
+      );
+    else
+      toast(
+        "Kalem açık. Çizimler izleyenlerde ekranın üstünde görünür",
+        "info",
+      );
   }
 
   /* Paylaşımda gönderim ayarı + durağan içerik (PDF/foto) için kare tazeleme */
@@ -1212,7 +1376,10 @@
     const text = inp.value.trim();
     if (!text) return;
     if (!send({ type: "chat", text }))
-      return toast("Bağlantı yok, mesaj gönderilemedi");
+      return toast(
+        "Bağlantı yok, mesaj gönderilemedi. Birazdan tekrar dene.",
+        "err",
+      );
     chatMsg(S.name, text, true);
     inp.value = "";
   }
@@ -1271,9 +1438,17 @@
         k.type = "button";
         k.className = "kick";
         k.textContent = "Çıkar";
-        k.onclick = () =>
-          confirm(`${p.name} toplantıdan çıkarılsın mı?`) &&
-          send({ type: "kick", to: p.id });
+        k.onclick = async () => {
+          if (
+            await confirmDialog(
+              "Katılımcı çıkarılsın mı?",
+              `${p.name} toplantıdan çıkarılacak.`,
+              "Çıkar",
+              true,
+            )
+          )
+            send({ type: "kick", to: p.id });
+        };
         li.append(k);
       }
       ul.append(li);
@@ -1281,7 +1456,7 @@
   }
   $("#mute-all").onclick = () => {
     send({ type: "mute-all" });
-    toast("Herkes sessize alındı");
+    toast("Herkes sessize alındı", "ok");
   };
 
   /* ================= davet, tam ekran, ayrıl, kısayollar ================= */
@@ -1297,7 +1472,7 @@
       document.execCommand("copy");
       ta.remove();
     }
-    toast("Davet bağlantısı kopyalandı");
+    toast("Davet bağlantısı kopyalandı", "ok");
   };
   $("#fs").onclick = () =>
     document.fullscreenElement
@@ -1345,13 +1520,26 @@
   const layerArr = (l) => (S.wb.layers[l] = S.wb.layers[l] || []);
 
   // İki çizim yüzeyi: "board" (beyaz tahta) ve "ann" (paylaşılan ekranın üstündeki şeffaf kalem katmanı)
+  // Tahta, sayfadaki belgenin oranına uyar (dikey PDF'te dar ve uzun, yatay resimde geniş). Belge yoksa 16:9.
+  function boardDims(page) {
+    const im = S.wb.bgImg[page];
+    if (im && im.complete && im.naturalWidth) {
+      const r = im.naturalWidth / im.naturalHeight;
+      return r >= BW / BH
+        ? { W: BW, H: Math.round(BW / r) }
+        : { W: Math.round(BH * r), H: BH };
+    }
+    return { W: BW, H: BH };
+  }
   const board = {
     name: "board",
     cv: $("#bc"),
     layer: () => "p" + S.wb.page,
-    W: BW,
-    H: () => BH,
     bg: "#fff",
+    get W() {
+      return boardDims(S.wb.page).W;
+    },
+    H: () => boardDims(S.wb.page).H,
   };
   const ann = {
     name: "ann",
@@ -1477,7 +1665,7 @@
 
   function setAnnMode(on) {
     if (on && S.wb.open)
-      return toast("Ekran kalemi için önce beyaz tahtayı kapat");
+      return toast("Ekran kalemi için önce beyaz tahtayı kapat", "warn");
     S.annMode = !!on && !!annTargetId();
     refreshControls();
     layout();
@@ -1626,6 +1814,13 @@
     dirty = true;
     requestAnimationFrame(() => {
       dirty = false;
+      if (S.wb.open) {
+        const d = boardDims(S.wb.page);
+        if (board._dk !== d.W + "x" + d.H) {
+          fitBoard();
+          return;
+        } // sayfa/belge oranı değişti: tuvali yeniden boyutla
+      }
       let more = false;
       if (S.wb.open) more = paintSurface(board) || more;
       more = paintSurface(ann) || more;
@@ -1686,11 +1881,13 @@
     const cv = board.cv,
       r = $("#bwrap").getBoundingClientRect();
     if (r.width < 20 || r.height < 20) return;
-    const pad = 16,
-      k = Math.min((r.width - pad) / BW, (r.height - pad) / BH);
-    const cssW = Math.floor(BW * k),
-      cssH = Math.floor(BH * k),
+    const d = boardDims(S.wb.page),
+      pad = 16,
+      k = Math.min((r.width - pad) / d.W, (r.height - pad) / d.H);
+    const cssW = Math.floor(d.W * k),
+      cssH = Math.floor(d.H * k),
       dpr = window.devicePixelRatio || 1;
+    board._dk = d.W + "x" + d.H;
     cv.style.width = cssW + "px";
     cv.style.height = cssH + "px";
     cv.width = Math.round(cssW * dpr);
@@ -1843,7 +2040,11 @@
       if (e.pointerType === "mouse" && e.button !== 0) return;
       const W = S.wb;
       if (modeSurface() !== sf) return;
-      if (!canDrawOn(sf)) return toast("Çizim izni öğretmende");
+      if (!canDrawOn(sf))
+        return toast(
+          "Çizim izni öğretmende. Öğretmen izin verince çizebilirsin.",
+          "warn",
+        );
       const [x, y] = pos(e);
       if (W.tool === "text") {
         e.preventDefault();
@@ -2021,17 +2222,18 @@
   function setBg(page, data) {
     S.wb.bg[page] = data;
     const im = new Image();
-    im.onload = () => redraw();
+    im.onload = () => {
+      if (page === S.wb.page) fitBoard();
+      else redraw();
+    };
     im.src = data;
     S.wb.bgImg[page] = im;
   }
   function drawBg(c, page) {
     const im = S.wb.bgImg[page];
     if (!im || !im.complete || !im.naturalWidth) return;
-    const k = Math.min(BW / im.naturalWidth, BH / im.naturalHeight);
-    const w = im.naturalWidth * k,
-      h = im.naturalHeight * k;
-    c.drawImage(im, (BW - w) / 2, (BH - h) / 2, w, h);
+    const d = boardDims(page);
+    c.drawImage(im, 0, 0, d.W, d.H);
   }
   // tek sayfa en çok ~470 KB olmalı (sunucu mesaj sınırı 512 KB)
   function cappedJpeg(src) {
@@ -2119,19 +2321,21 @@
       }).promise;
       out.push(cappedJpeg(cv));
     }
-    if (pdf.numPages > n) toast(`İlk ${n} sayfa yüklendi`);
+    if (pdf.numPages > n)
+      toast(`PDF çok uzun, ilk ${n} sayfa yüklendi`, "warn");
     return out;
   }
   async function loadDocument(file) {
     if (!file || !isHost()) return;
     try {
-      toast("Belge hazırlanıyor…");
+      toast("Belge hazırlanıyor…", "info", "doc");
       const isPdf =
         file.type === "application/pdf" || /\.pdf$/i.test(file.name);
       const pages = isPdf
         ? await pdfToPages(
             file,
-            (i, n) => n > 1 && toast(`Sayfa ${i}/${n} hazırlanıyor…`),
+            (i, n) =>
+              n > 1 && toast(`Sayfa ${i}/${n} hazırlanıyor…`, "info", "doc"),
           )
         : [await imageToPage(file)];
       send({ type: "wb-bg-clear" });
@@ -2141,7 +2345,7 @@
         setBg(i + 1, d);
         send({ type: "wb-bg", page: i + 1, data: d });
       });
-      S.wb.pages = Math.max(S.wb.pages, pages.length);
+      S.wb.pages = Math.max(usedPages(), pages.length);
       if (!S.wb.open) {
         S.wb.open = true;
         send({ type: "wb-open", open: true });
@@ -2152,10 +2356,16 @@
         pages.length > 1
           ? `${pages.length} sayfa tahtada. Üstüne kalemle yazabilirsin`
           : "Resim tahtada. Üstüne kalemle yazabilirsin",
+        "ok",
+        "doc",
       );
     } catch (e) {
       toast(
-        "Dosya açılamadı: " + (e && e.message ? e.message : "bilinmeyen hata"),
+        "Dosya açılamadı" +
+          (e && e.message ? ": " + e.message : "") +
+          ". PDF veya JPG/PNG resim dene.",
+        "err",
+        "doc",
       );
     }
   }
@@ -2165,13 +2375,45 @@
     e.target.value = "";
     loadDocument(f);
   };
-  $("#b-docoff").onclick = () => {
-    if (!confirm("Tahtadaki belge kaldırılsın mı? Çizimler silinmez.")) return;
+  function usedPages() {
+    let u = 1;
+    for (const [k, v] of Object.entries(S.wb.layers)) {
+      const m = /^p(\d+)$/.exec(k);
+      if (m && v.length) u = Math.max(u, +m[1]);
+    }
+    return u;
+  }
+  function removeDocument(withDrawings) {
+    if (withDrawings) {
+      for (let i = 1; i <= S.wb.pages; i++) {
+        S.wb.layers["p" + i] = [];
+        send({ type: "wb-clear", layer: "p" + i });
+      }
+      S.wb.undo = [];
+      S.wb.redo = [];
+    }
+    send({ type: "wb-bg-clear" });
     S.wb.bg = {};
     S.wb.bgImg = {};
-    send({ type: "wb-bg-clear" });
+    S.wb.pages = usedPages();
+    if (S.wb.page > S.wb.pages) S.wb.page = S.wb.pages;
     updateBoardUI();
-    redraw();
+    fitBoard();
+    toast("Belge kaldırıldı", "ok");
+  }
+  $("#b-docoff").onclick = async () => {
+    const c = await askDialog({
+      title: "Belge kaldırılsın mı?",
+      kind: "warn",
+      cancelValue: null,
+      text: "Belgenin boş sayfaları da kalkar. Üstüne yaptığın çizimleri tutabilir ya da onları da silebilirsin.",
+      buttons: [
+        { label: "Vazgeç", value: null, style: "ghost" },
+        { label: "Belgeyi ve çizimleri sil", value: "all", style: "danger" },
+        { label: "Sadece belgeyi kaldır", value: "doc", style: "primary" },
+      ],
+    });
+    if (c) removeDocument(c === "all");
   };
 
   function gotoPage(n) {
@@ -2187,15 +2429,18 @@
   $("#b-next").onclick = () =>
     S.wb.page < S.wb.pages && gotoPage(S.wb.page + 1);
   $("#b-add").onclick = () => gotoPage(S.wb.pages + 1);
-  $("#b-clear").onclick = () => {
+  $("#b-clear").onclick = async () => {
     const sf = modeSurface();
     if (!sf) return;
     if (
-      !confirm(
+      !(await confirmDialog(
         sf === ann
-          ? "Ekran üzerindeki tüm çizimler silinsin mi?"
-          : "Bu sayfadaki tüm çizimler silinsin mi?",
-      )
+          ? "Ekrandaki çizimler silinsin mi?"
+          : "Sayfadaki çizimler silinsin mi?",
+        "Bu işlem geri alınamaz.",
+        "Çizimleri sil",
+        true,
+      ))
     )
       return;
     const L = sf.layer();
@@ -2211,16 +2456,20 @@
     send({ type: "wb-allow", allow: S.wb.allow });
     toast(
       S.wb.allow ? "Öğrenciler artık çizebilir" : "Öğrenci çizimi kapatıldı",
+      "info",
     );
     updateBoardUI();
   };
   $("#b-save").onclick = () => {
+    const d = boardDims(S.wb.page),
+      Z = 2;
     const c = document.createElement("canvas");
-    c.width = BW;
-    c.height = BH;
+    c.width = d.W * Z;
+    c.height = d.H * Z;
     const x = c.getContext("2d");
+    x.scale(Z, Z);
     x.fillStyle = "#fff";
-    x.fillRect(0, 0, BW, BH);
+    x.fillRect(0, 0, d.W, d.H);
     drawBg(x, S.wb.page);
     (S.wb.layers[board.layer()] || []).forEach((o) => drawObj(x, o));
     c.toBlob((b) => {
@@ -2243,7 +2492,10 @@
         break;
       case "wb-allow":
         W.allow = m.allow;
-        toast(m.allow ? "Öğretmen çizim iznini açtı" : "Çizim izni kapatıldı");
+        toast(
+          m.allow ? "Öğretmen çizim iznini açtı" : "Çizim izni kapatıldı",
+          "info",
+        );
         updateBoardUI();
         break;
       case "wb-page":
@@ -2280,6 +2532,8 @@
       case "wb-bg-clear":
         W.bg = {};
         W.bgImg = {};
+        if (m.pages) W.pages = m.pages;
+        if (m.page) W.page = m.page;
         updateBoardUI();
         redraw();
         break;
@@ -2346,7 +2600,7 @@
       $("#b-until").textContent = `Saat ${t}'te devam ediyoruz`;
       tickBreak();
       if (starting && !quiet) {
-        toast("Mola başladı");
+        toast("Mola başladı", "info");
         beep();
         if (!isHost() && S.mic) {
           S.mic = false;
@@ -2359,7 +2613,7 @@
       S.brk = null;
       $("#break").hidden = true;
       if (!quiet) {
-        toast("Mola bitti, ders devam ediyor");
+        toast("Mola bitti, ders devam ediyor", "ok");
         beep();
       }
     }
@@ -2384,13 +2638,30 @@
   };
   breakPop.querySelectorAll("button").forEach(
     (b) =>
-      (b.onclick = () => {
+      (b.onclick = async () => {
         breakPop.hidden = true;
         let m = +b.dataset.m;
-        if (!m)
-          m = parseFloat(
-            String(prompt("Kaç dakika mola verilsin?", "10")).replace(",", "."),
-          );
+        if (!m) {
+          const v = await askDialog({
+            title: "Mola süresi",
+            text: "Kaç dakika mola verilsin?",
+            kind: "info",
+            cancelValue: null,
+            input: {
+              type: "number",
+              value: "10",
+              min: "1",
+              max: "180",
+              inputmode: "decimal",
+            },
+            buttons: [
+              { label: "Vazgeç", value: null, style: "ghost" },
+              { label: "Molayı başlat", value: "input", style: "primary" },
+            ],
+          });
+          if (v == null) return;
+          m = parseFloat(String(v).replace(",", "."));
+        }
         if (m > 0) startBreak(m);
       }),
   );
@@ -2473,7 +2744,10 @@
     try {
       ns = await navigator.mediaDevices.getUserMedia(c);
     } catch {
-      return toast("Cihaz açılamadı");
+      return toast(
+        "Cihaz açılamadı. Başka bir uygulama kullanıyor olabilir.",
+        "err",
+      );
     }
     const nt = ns.getTracks()[0];
     const old =
