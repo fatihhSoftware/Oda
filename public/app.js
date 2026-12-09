@@ -928,6 +928,10 @@
       const t = S.tiles.get(peer.id);
       if (t)
         t.el.classList.toggle("connecting", pc.connectionState !== "connected");
+      if (pc.connectionState === "connected" && S.sharing) {
+        tuneVideoSenders(true);
+        nudgeShare();
+      }
       if (pc.connectionState === "failed") pc.restartIce();
       if (pc.connectionState === "disconnected")
         setTimeout(() => {
@@ -996,25 +1000,88 @@
     if (S.sharing) return stopShare();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia)
       return toast("Bu tarayıcı ekran paylaşımını desteklemiyor");
+    const gdm = (o) => navigator.mediaDevices.getDisplayMedia(o);
     try {
-      S.screenStream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: { ideal: 30 } },
+      // selfBrowserSurface: Oda sekmesi seçenek listesinde çıkmaz (odanın kendi üstünde görünmesi biter)
+      // surfaceSwitching: paylaşırken tarayıcının "sekmeyi değiştir" düğmesi çıkar
+      S.screenStream = await gdm({
+        video: { frameRate: { ideal: 30, max: 30 }, cursor: "always" },
         audio: false,
+        selfBrowserSurface: "exclude",
+        surfaceSwitching: "include",
+        systemAudio: "exclude",
+        monitorTypeSurfaces: "include",
       });
-    } catch {
-      return;
+    } catch (e) {
+      if (e && (e.name === "NotAllowedError" || e.name === "AbortError"))
+        return; // iptal etti
+      try {
+        S.screenStream = await gdm({ video: true, audio: false });
+      } catch {
+        return;
+      }
     }
     const track = S.screenStream.getVideoTracks()[0];
+    try {
+      track.contentHint = "detail";
+    } catch {} // PDF/yazı/foto: çözünürlük korunsun, bulanıklaşmasın
     track.onended = stopShare;
     S.sharing = true;
-    S.peers.forEach((p) => p.senders.video.replaceTrack(track));
+    const surf =
+      (track.getSettings && track.getSettings().displaySurface) || "";
+    Promise.all(
+      [...S.peers.values()].map((p) =>
+        p.senders.video.replaceTrack(track).catch(() => {}),
+      ),
+    ).then(() => {
+      tuneVideoSenders(true);
+      nudgeShare();
+    });
     S.annMode = true; // paylaşım başlayınca kalem otomatik aktif
     S.wb.layers.ann = [];
     refreshControls();
     sendState();
     renderPeople();
     layout();
-    toast("Kalem açık. Çizimler izleyenlerde ekranın üstünde görünür");
+    toast(
+      surf === "monitor"
+        ? "Tüm ekran paylaşılıyor. Ders materyalini öne al; Oda penceresi görünürse öğrenci kendini iç içe görür"
+        : "Kalem açık. Çizimler izleyenlerde ekranın üstünde görünür",
+    );
+  }
+
+  /* Paylaşımda gönderim ayarı + durağan içerik (PDF/foto) için kare tazeleme */
+  async function tuneVideoSenders(sharing) {
+    for (const p of S.peers.values()) {
+      const s = p.senders.video;
+      if (!s || !s.getParameters) continue;
+      try {
+        const prm = s.getParameters();
+        if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
+        prm.encodings[0].maxBitrate = sharing ? 3000000 : 1500000;
+        prm.encodings[0].maxFramerate = 30;
+        await s.setParameters(prm);
+      } catch {}
+    }
+  }
+  // Durağan sayfa (PDF, foto) yeni kare üretmediği için karşı taraf ilk görüntüyü ancak
+  // sayfa değişince görebiliyor. Kaynağı gönderene kısa süre ayırıp geri takmak yeni kare ister.
+  function nudgeShare() {
+    [400, 2500].forEach((ms) =>
+      setTimeout(async () => {
+        if (!S.sharing || !S.screenStream) return;
+        const tr = S.screenStream.getVideoTracks()[0];
+        if (!tr || tr.readyState !== "live") return;
+        for (const p of S.peers.values()) {
+          const s = p.senders.video;
+          if (!s) continue;
+          try {
+            await s.replaceTrack(null);
+            await s.replaceTrack(tr);
+          } catch {}
+        }
+      }, ms),
+    );
   }
   function stopShare() {
     if (!S.sharing) return;
@@ -1022,7 +1089,11 @@
     S.screenStream = null;
     S.sharing = false;
     const cam = S.localStream.getVideoTracks()[0] || null;
-    S.peers.forEach((p) => p.senders.video.replaceTrack(cam));
+    Promise.all(
+      [...S.peers.values()].map((p) =>
+        p.senders.video.replaceTrack(cam).catch(() => {}),
+      ),
+    ).then(() => tuneVideoSenders(false));
     S.annMode = false;
     S.wb.layers.ann = [];
     refreshControls();
