@@ -175,6 +175,7 @@ input[type=text]:focus,select:focus{border-color:var(--accent);outline:none}
 .btools .tg{display:flex;align-items:center;gap:2px;padding-right:8px;margin-right:2px;border-right:1px solid var(--line);flex:none}
 .btools .tg:last-child{border-right:0;margin-right:0;padding-right:0}
 .btools .spacer{flex:1;min-width:8px}
+#board .btools{flex-wrap:wrap;overflow:visible;row-gap:6px}
 .tb{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:var(--text);flex:none}
 .tb:hover{background:var(--raise)}
 .tb.on{background:var(--accent);color:var(--accent-ink)}

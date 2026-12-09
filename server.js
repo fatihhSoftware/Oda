@@ -231,6 +231,7 @@ const snapshot = (room) => ({
   page: room.wb.page,
   pages: room.wb.pages,
   layers: Object.fromEntries(room.wb.layers),
+  bg: Object.fromEntries(room.wb.bg),
 });
 function cleanObj(o, by) {
   if (
@@ -335,7 +336,14 @@ wss.on("connection", (ws) => {
         id: roomId,
         host: null,
         peers: new Map(),
-        wb: { open: false, allow: false, page: 1, pages: 1, layers: new Map() },
+        wb: {
+          open: false,
+          allow: false,
+          page: 1,
+          pages: 1,
+          layers: new Map(),
+          bg: new Map(), // sayfa no -> JPEG data URL (öğretmenin yüklediği PDF/resim)
+        },
         brk: null,
       };
       rooms.set(roomId, r);
@@ -455,6 +463,36 @@ wss.on("connection", (ws) => {
         if (!isHost) break;
         room.wb.open = !!msg.open;
         broadcast(room, { type: "wb-open", open: room.wb.open }, me.id);
+        break;
+      }
+      case "wb-bg": {
+        // belge/resim arka planı: sadece öğretmen
+        if (!isHost) break;
+        const pg = parseInt(msg.page, 10);
+        const d = msg.data;
+        if (!(pg >= 1 && pg <= 60)) break;
+        if (
+          typeof d !== "string" ||
+          d.length > 480000 ||
+          !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d)
+        )
+          break;
+        let total = d.length;
+        for (const [k, v] of room.wb.bg) if (k !== pg) total += v.length;
+        if (total > 32e6) break;
+        room.wb.bg.set(pg, d);
+        room.wb.pages = Math.max(room.wb.pages, pg);
+        broadcast(
+          room,
+          { type: "wb-bg", page: pg, data: d, pages: room.wb.pages },
+          me.id,
+        );
+        break;
+      }
+      case "wb-bg-clear": {
+        if (!isHost) break;
+        room.wb.bg.clear();
+        broadcast(room, { type: "wb-bg-clear" }, me.id);
         break;
       }
       case "wb-allow": {

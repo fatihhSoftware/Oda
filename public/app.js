@@ -4,6 +4,7 @@
   /* ================= yardımcılar ================= */
   const $ = (s, r = document) => r.querySelector(s);
   const ICONS = {
+    file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
     mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>',
     "mic-off":
       '<line x1="2" x2="22" y1="2" y2="22"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" x2="12" y1="19" y2="22"/>',
@@ -122,6 +123,8 @@
       page: 1,
       pages: 1,
       layers: {},
+      bg: {},
+      bgImg: {},
       live: new Map(),
       lasers: new Map(),
       tool: "pen",
@@ -1397,6 +1400,9 @@
       S.wb.page = snap.page || 1;
       S.wb.pages = snap.pages || 1;
       S.wb.layers = snap.layers || {};
+      S.wb.bg = {};
+      S.wb.bgImg = {};
+      Object.entries(snap.bg || {}).forEach(([pg, d]) => setBg(Number(pg), d));
     }
     applyBoard();
   }
@@ -1430,6 +1436,7 @@
 
     document.querySelectorAll(".hostonly").forEach((el) => (el.hidden = !host));
     $("#c-board").hidden = !host;
+    $("#b-docoff").hidden = !(host && Object.keys(W.bg).length);
     $("#c-break").hidden = !host;
     $("#c-board").classList.toggle("active", W.open);
     $("#c-pen").hidden = !(tgt && (host || S.sharing || W.allow));
@@ -1640,6 +1647,7 @@
       c.fillStyle = sf.bg;
       c.fillRect(0, 0, sf.W, sf.H());
     }
+    if (sf === board) drawBg(c, W.page);
     (W.layers[L] || []).forEach((o) => drawObj(c, o));
     W.live.forEach((v, id) => {
       if (now - v.t > 4000) return W.live.delete(id);
@@ -2009,6 +2017,163 @@
     }
   });
 
+  /* ---------- belge / resim (PDF ve fotoğraf doğrudan tahtaya) ---------- */
+  function setBg(page, data) {
+    S.wb.bg[page] = data;
+    const im = new Image();
+    im.onload = () => redraw();
+    im.src = data;
+    S.wb.bgImg[page] = im;
+  }
+  function drawBg(c, page) {
+    const im = S.wb.bgImg[page];
+    if (!im || !im.complete || !im.naturalWidth) return;
+    const k = Math.min(BW / im.naturalWidth, BH / im.naturalHeight);
+    const w = im.naturalWidth * k,
+      h = im.naturalHeight * k;
+    c.drawImage(im, (BW - w) / 2, (BH - h) / 2, w, h);
+  }
+  // tek sayfa en çok ~470 KB olmalı (sunucu mesaj sınırı 512 KB)
+  function cappedJpeg(src) {
+    let cv = src,
+      q = 0.85;
+    for (let i = 0; i < 10; i++) {
+      const url = cv.toDataURL("image/jpeg", q);
+      if (url.length <= 470000) return url;
+      q -= 0.1;
+      if (q < 0.5) {
+        q = 0.75;
+        const c2 = document.createElement("canvas");
+        c2.width = Math.round(cv.width * 0.8);
+        c2.height = Math.round(cv.height * 0.8);
+        c2.getContext("2d").drawImage(cv, 0, 0, c2.width, c2.height);
+        cv = c2;
+      }
+    }
+    throw new Error("Sayfa çok büyük");
+  }
+  function fitCanvas(w, h) {
+    const k = Math.min(1800 / w, 1800 / h, 3);
+    const cv = document.createElement("canvas");
+    cv.width = Math.max(1, Math.round(w * k));
+    cv.height = Math.max(1, Math.round(h * k));
+    return { cv, k };
+  }
+  async function imageToPage(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const im = await new Promise((res, rej) => {
+        const i = new Image();
+        i.onload = () => res(i);
+        i.onerror = () => rej(new Error("Resim açılamadı"));
+        i.src = url;
+      });
+      const { cv } = fitCanvas(im.naturalWidth, im.naturalHeight);
+      const x = cv.getContext("2d");
+      x.fillStyle = "#fff";
+      x.fillRect(0, 0, cv.width, cv.height);
+      x.drawImage(im, 0, 0, cv.width, cv.height);
+      return cappedJpeg(cv);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  let pdfJsReady = null;
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve();
+    if (!pdfJsReady)
+      pdfJsReady = new Promise((res, rej) => {
+        const s = document.createElement("script");
+        s.src = "/vendor/pdf.min.js";
+        s.onload = () => {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+            "/vendor/pdf.worker.min.js";
+          res();
+        };
+        s.onerror = () => {
+          pdfJsReady = null;
+          rej(new Error("PDF bileşeni yüklenemedi"));
+        };
+        document.head.append(s);
+      });
+    return pdfJsReady;
+  }
+  async function pdfToPages(file, onProgress) {
+    await loadPdfJs();
+    const pdf = await window.pdfjsLib.getDocument({
+      data: await file.arrayBuffer(),
+    }).promise;
+    const n = Math.min(pdf.numPages, 60),
+      out = [];
+    for (let i = 1; i <= n; i++) {
+      onProgress && onProgress(i, n);
+      const page = await pdf.getPage(i);
+      const vp1 = page.getViewport({ scale: 1 });
+      const { cv, k } = fitCanvas(vp1.width, vp1.height);
+      const x = cv.getContext("2d");
+      x.fillStyle = "#fff";
+      x.fillRect(0, 0, cv.width, cv.height);
+      await page.render({
+        canvasContext: x,
+        viewport: page.getViewport({ scale: k }),
+      }).promise;
+      out.push(cappedJpeg(cv));
+    }
+    if (pdf.numPages > n) toast(`İlk ${n} sayfa yüklendi`);
+    return out;
+  }
+  async function loadDocument(file) {
+    if (!file || !isHost()) return;
+    try {
+      toast("Belge hazırlanıyor…");
+      const isPdf =
+        file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+      const pages = isPdf
+        ? await pdfToPages(
+            file,
+            (i, n) => n > 1 && toast(`Sayfa ${i}/${n} hazırlanıyor…`),
+          )
+        : [await imageToPage(file)];
+      send({ type: "wb-bg-clear" });
+      S.wb.bg = {};
+      S.wb.bgImg = {};
+      pages.forEach((d, i) => {
+        setBg(i + 1, d);
+        send({ type: "wb-bg", page: i + 1, data: d });
+      });
+      S.wb.pages = Math.max(S.wb.pages, pages.length);
+      if (!S.wb.open) {
+        S.wb.open = true;
+        send({ type: "wb-open", open: true });
+        applyBoard();
+      }
+      gotoPage(1);
+      toast(
+        pages.length > 1
+          ? `${pages.length} sayfa tahtada. Üstüne kalemle yazabilirsin`
+          : "Resim tahtada. Üstüne kalemle yazabilirsin",
+      );
+    } catch (e) {
+      toast(
+        "Dosya açılamadı: " + (e && e.message ? e.message : "bilinmeyen hata"),
+      );
+    }
+  }
+  $("#b-doc").onclick = () => $("#b-file").click();
+  $("#b-file").onchange = (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    loadDocument(f);
+  };
+  $("#b-docoff").onclick = () => {
+    if (!confirm("Tahtadaki belge kaldırılsın mı? Çizimler silinmez.")) return;
+    S.wb.bg = {};
+    S.wb.bgImg = {};
+    send({ type: "wb-bg-clear" });
+    updateBoardUI();
+    redraw();
+  };
+
   function gotoPage(n) {
     const W = S.wb;
     W.page = n;
@@ -2056,6 +2221,7 @@
     const x = c.getContext("2d");
     x.fillStyle = "#fff";
     x.fillRect(0, 0, BW, BH);
+    drawBg(x, S.wb.page);
     (S.wb.layers[board.layer()] || []).forEach((o) => drawObj(x, o));
     c.toBlob((b) => {
       const a = document.createElement("a");
@@ -2106,6 +2272,17 @@
         redraw();
         break;
       }
+      case "wb-bg":
+        setBg(m.page, m.data);
+        W.pages = Math.max(W.pages, m.pages || m.page);
+        updateBoardUI();
+        break;
+      case "wb-bg-clear":
+        W.bg = {};
+        W.bgImg = {};
+        updateBoardUI();
+        redraw();
+        break;
       case "wb-clear":
         W.layers[m.layer] = [];
         W.undo = W.undo.filter((u) => u.layer !== m.layer);
