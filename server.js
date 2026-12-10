@@ -316,6 +316,19 @@ wss.on("connection", (ws) => {
     }
 
     // 2) Yeni katılım
+    // Dönen kullanıcı eski (ölü) oturumunu da kapatmak isteyebilir: kimlik + gizli anahtar tutarsa hemen kaldır
+    const rp = msg.replace;
+    if (rp && typeof rp.id === "string" && typeof rp.token === "string") {
+      const r0 = rooms.get(roomId);
+      const old = r0 && r0.peers.get(rp.id);
+      if (old && !old.gone && old.token === rp.token) {
+        const oldWs = old.ws;
+        removePeer(r0, old);
+        try {
+          oldWs && oldWs.terminate();
+        } catch {}
+      }
+    }
     const hasKey = !!msg.key;
     if (hasKey && !keyOk(msg.key)) {
       sendWs(ws, { type: "bad-key" });

@@ -192,14 +192,20 @@
   }
   const notice = (title, text, kind = "info") =>
     askDialog({ title, text, kind });
-  const confirmDialog = (title, text, okLabel, danger = false) =>
+  const confirmDialog = (
+    title,
+    text,
+    okLabel,
+    danger = false,
+    cancelLabel = "Vazgeç",
+  ) =>
     askDialog({
       title,
       text,
       kind: "warn",
       cancelValue: false,
       buttons: [
-        { label: "Vazgeç", value: false, style: "ghost" },
+        { label: cancelLabel, value: false, style: "ghost" },
         { label: okLabel, value: true, style: danger ? "danger" : "primary" },
       ],
     });
@@ -608,6 +614,7 @@
         key: S.key,
         state: myState(),
         resume: S.id ? { id: S.id, token: S.token } : undefined, // varsa eski oturuma devam et
+        replace: S.replace || undefined, // yeni kimlikle gir, eski oturumu kapat
       });
     };
     ws.onmessage = (e) => {
@@ -628,7 +635,7 @@
 
   function onDisconnect() {
     clearInterval(S.hb);
-    if (S.leaving) return;
+    if (S.leaving || S.sentLeave) return;
     if (!S.joined) {
       $("#join").disabled = false;
       return;
@@ -695,7 +702,13 @@
   $("#banner-retry").onclick = reconnectNow;
   window.addEventListener("online", reconnectNow);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) return;
+    if (document.hidden) {
+      S.hiddenAt = Date.now();
+      return;
+    }
+    if (S.sentLeave) return rejoinFresh(); // sayfa gizlenirken oturumu kapatmıştık
+    if (Date.now() - (S.hiddenAt || Date.now()) > 8000)
+      S.boostUntil = Date.now() + 25000; // uzun süre arkada kaldı: bozuk bağlantıları çabuk yenile
     reconnectNow();
     S.peers.forEach((p) => {
       if (["disconnected", "failed"].includes(p.pc.connectionState))
@@ -703,10 +716,118 @@
     });
   });
 
+  /* ---- sayfa yaşam döngüsü: telefonda geri tuşu / sekme dondurma sonrası temiz dönüş ---- */
+  window.addEventListener("pagehide", () => {
+    if (!S.joined || S.leaving) return;
+    send({ type: "leave" }); // sunucu hemen çıkarsın, karşı taraf eski kutuyu bekletmesin
+    S.sentLeave = true;
+    try {
+      S.ws && S.ws.close();
+    } catch {}
+  });
+  window.addEventListener("pageshow", () => {
+    if (S.sentLeave && S.joined && !S.leaving) rejoinFresh();
+  });
+
+  // Eski oturumu bırakıp yeni kimlikle, tüm bağlantıları sıfırdan kurarak odaya dön ("dersten ayrıl, geri gel" ile aynı sonuç)
+  function rejoinFresh() {
+    if (!S.joined || S.leaving) return;
+    S.sentLeave = false;
+    clearTimeout(S.rt);
+    S.rt = null;
+    clearInterval(S.hb);
+    const w = S.ws;
+    S.ws = null;
+    if (w) {
+      w.onclose = null;
+      w.onmessage = null;
+      try {
+        w.close();
+      } catch {}
+    }
+    S.replace = S.id ? { id: S.id, token: S.token } : null;
+    [...S.peers.keys()].forEach(removePeer);
+    S.id = null;
+    S.token = null;
+    showBanner("Bağlantı yenileniyor…");
+    loadIce().then(connect);
+  }
+
+  // Tek bir kişiyle bağlantıyı sıfırdan kur (karşı tarafa da haber ver)
+  function resetPeer(id, notify = true) {
+    const old = S.peers.get(id);
+    if (!old || Date.now() - old.lastReset < 5000) return;
+    const info = { id, name: old.name, state: old.state };
+    const pinned = S.pinned === id;
+    if (notify) send({ type: "signal", to: id, data: { reset: true } });
+    removePeer(id);
+    addPeer(info);
+    const np = S.peers.get(id);
+    if (np) np.lastReset = Date.now();
+    if (pinned) S.pinned = id;
+    updateAllTiles();
+    layout();
+    renderPeople();
+  }
+
+  // Bekçi: kopuk/hiç kurulamayan bağlantıları kendiliğinden sıfırlar
+  function startWatchdog() {
+    if (S.wd) return;
+    S.wd = setInterval(() => {
+      if (
+        !S.joined ||
+        S.leaving ||
+        document.hidden ||
+        !S.ws ||
+        S.ws.readyState !== 1
+      )
+        return;
+      const now = Date.now(),
+        boost = now < (S.boostUntil || 0);
+      S.peers.forEach((p, id) => {
+        const st = p.pc.connectionState;
+        let limit = 0;
+        if (st === "closed") limit = 1000;
+        else if (st === "failed") limit = boost ? 2000 : 8000;
+        else if (st === "disconnected") limit = boost ? 4000 : 14000;
+        else if (st !== "connected") limit = 25000;
+        if (!limit) {
+          p.badSince = 0;
+          return;
+        }
+        if (!p.badSince) p.badSince = now;
+        if (now - p.badSince >= limit && now - p.born > 5000) resetPeer(id);
+      });
+    }, 2000);
+  }
+
+  // Telefonda geri tuşu: yanlışlıkla dersten çıkmayı önle
+  function armBackGuard() {
+    try {
+      history.pushState({ oda: 1 }, "", location.href);
+    } catch {}
+  }
+  window.addEventListener("popstate", async () => {
+    if (!S.joined || S.leaving) return;
+    armBackGuard();
+    if (S.backAsk) return;
+    S.backAsk = true;
+    const ok = await confirmDialog(
+      "Toplantıdan ayrılmak istiyor musun?",
+      "Geri tuşuna bastın. Ayrılırsan aynı bağlantıyla tekrar girebilirsin.",
+      "Ayrıl",
+      true,
+      "Derste kal",
+    );
+    S.backAsk = false;
+    if (ok) leave();
+  });
+
   function onJoined(m) {
     const first = !S.joined,
       same = S.id === m.id;
     S.retry = 0;
+    S.replace = null;
     hideBanner();
     if (!first && !same) {
       // sunucu oturumu tanımadı (yeniden başlamış olabilir)
@@ -736,6 +857,7 @@
     initBoard(m.wb);
     setBreak(m.brk || 0, true);
     startHeartbeat();
+    startWatchdog();
     if (!first) {
       toast("Bağlantı yeniden kuruldu", "ok");
       sendState();
@@ -873,6 +995,7 @@
 
   /* ================= toplantı ekranı ================= */
   function enterMeeting() {
+    armBackGuard();
     $("#lobby").hidden = true;
     $("#meeting").hidden = false;
     $("#l-video").srcObject = null;
@@ -1019,6 +1142,9 @@
       makingOffer: false,
       ignoreOffer: false,
       queue: Promise.resolve(),
+      born: Date.now(),
+      badSince: 0,
+      lastReset: 0,
     };
     S.peers.set(info.id, peer);
     const pc = peer.pc;
@@ -1107,6 +1233,11 @@
   function onSignal(from, data) {
     const peer = S.peers.get(from);
     if (!peer) return;
+    if (data.reset) {
+      // karşı taraf bağlantıyı sıfırdan kuruyor
+      if (Date.now() - peer.born > 3000) resetPeer(from, false); // biz de yeni kurduysak (aynı anda sıfırlama) tekrar kurma
+      return;
+    }
     // Mesajlar sırayla işlenmeli: aksi halde ICE adayları uzak tanım ayarlanmadan eklenmeye çalışılıp kaybolur
     peer.queue = peer.queue.then(() => handleSignal(peer, data));
   }
