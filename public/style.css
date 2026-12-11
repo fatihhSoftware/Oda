@@ -187,7 +187,7 @@ input[type=text]:focus,input[type=password]:focus,input[type=number]:focus,selec
 .sz.on{background:var(--raise);box-shadow:inset 0 0 0 1px var(--accent)}
 .btools.ro .tg:not(.pager):not(:last-child){display:none}
 .btools.ro .tg:not(.pager):not(:last-child) .tb,.btools.ro .sw,.btools.ro .sz,.btools.ro #b-undo,.btools.ro #b-redo{opacity:.35;pointer-events:none}
-.btools.ro #b-save{opacity:1;pointer-events:auto}
+.btools.ro #b-save,.btools.ro #b-pdf{opacity:1;pointer-events:auto}
 .ro-note{color:var(--muted);font-weight:600;font-size:12.5px;white-space:nowrap}
 .switch{display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:12.5px;white-space:nowrap;cursor:pointer;color:var(--muted)}
 .switch input{accent-color:var(--accent);width:16px;height:16px}
@@ -285,3 +285,34 @@ input[type=text]:focus,input[type=password]:focus,input[type=number]:focus,selec
 
 #teacher-box{display:grid;gap:8px}
 .dlg-b.many{flex-direction:column-reverse}.dlg-b.many button{width:100%}
+
+
+/* ---------- sohbet: kod blokları, bağlantılar, çok satırlı giriş ---------- */
+.msg .tx{min-width:0}
+.msg .tx a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.msg .tx code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em;background:rgba(0,0,0,.28);padding:1px 5px;border-radius:5px}
+.msg.me .tx code{background:rgba(0,0,0,.14)}
+.code{margin:6px 0 2px;border-radius:10px;overflow:hidden;background:#0d1117;color:#e6edf3;border:1px solid #2b3340;white-space:normal;max-width:100%}
+.code-h{display:flex;justify-content:space-between;align-items:center;padding:5px 10px;background:#161b22;color:#9aa5b5;font-size:12px}
+.code-copy{color:#9aa5b5;font-size:12px;padding:2px 8px;border-radius:6px;border:1px solid #2b3340}
+.code-copy:hover{color:#e6edf3;border-color:#4a5568}
+.code pre{margin:0;padding:10px 12px;overflow:auto;white-space:pre;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.msg .tx .code code{background:none;padding:0;font-size:inherit;color:inherit}
+.composer{align-items:flex-end}
+.composer textarea{flex:1;resize:none;max-height:120px;line-height:1.4;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--text);font:inherit}
+.composer textarea:focus{border-color:var(--accent);outline:none}
+
+/* ---------- öğretmen araçları ---------- */
+.host-tools{display:flex;flex-wrap:wrap;gap:8px}
+.ghost.dng{color:#ff8a83;border-color:rgba(229,83,75,.5)}
+#lock-room.on{background:rgba(242,184,75,.14);border-color:var(--accent);color:var(--accent)}
+
+/* ---------- bağlantı kalitesi ---------- */
+.qi{position:absolute;bottom:10px;right:10px;z-index:5;display:flex;align-items:flex-end;gap:2px;height:22px;padding:5px 7px;border-radius:8px;background:rgba(10,12,17,.65)}
+.qi i{display:block;width:3px;border-radius:1px;background:rgba(255,255,255,.28)}
+.qi i:nth-child(1){height:5px}.qi i:nth-child(2){height:9px}.qi i:nth-child(3){height:13px}
+.tile[data-q=ok] .qi i:nth-child(-n+2){background:#F2B84B}
+.tile[data-q=poor] .qi i:nth-child(1){background:#FF6B63}
+
+/* ---------- giriş ekranı: başarılı mesaj ---------- */
+.lmsg.ok{background:rgba(63,191,127,.10);border-color:rgba(63,191,127,.4);color:#a6e6c4}

@@ -9,6 +9,10 @@
     warn: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
     err: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
     info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    share:
+      '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/>',
+    filedown:
+      '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/>',
     mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>',
     "mic-off":
       '<line x1="2" x2="22" y1="2" y2="22"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" x2="12" y1="19" y2="22"/>',
@@ -342,7 +346,8 @@
       el.textContent = "";
       return;
     }
-    const k = kind === true || kind === "info" ? "info" : "err";
+    const k =
+      kind === true || kind === "info" ? "info" : kind === "ok" ? "ok" : "err";
     el.className = "lmsg " + k;
     el.innerHTML = `<span class="ti">${icon(k, 18)}</span><span class="lt"></span>`;
     $(".lt", el).textContent = text;
@@ -376,6 +381,23 @@
     "keydown",
     (e) => e.key === "Enter" && $("#join").click(),
   );
+  try {
+    // adını hatırla; dersten yeni çıktıysa kısa bir özet göster
+    const nm = localStorage.getItem("oda-name");
+    if (nm && !$("#name").value) $("#name").value = nm;
+    const last = JSON.parse(sessionStorage.getItem("oda-last") || "null");
+    sessionStorage.removeItem("oda-last");
+    if (last && last.room === urlRoom) {
+      if (last.teacher) showTeacher(true);
+      if (last.reason === "ended")
+        joinMsg(`Ders sona erdi. Süre: ${last.mins} dk.`, "ok");
+      else if (last.reason !== "kicked")
+        joinMsg(
+          `Dersten ayrıldın. Süre: ${last.mins} dk. İstersen aynı odaya tekrar girebilirsin.`,
+          "ok",
+        );
+    }
+  } catch {}
   if (!("setSinkId" in HTMLMediaElement.prototype))
     $("#speaker-wrap").hidden = true;
 
@@ -584,6 +606,9 @@
     S.room = room;
     S.name = $("#name").value.trim() || "Misafir";
     S.key = $("#key").value.trim();
+    try {
+      localStorage.setItem("oda-name", S.name);
+    } catch {}
     clearTimeout(S.waitTimer);
     joinMsg("");
     localStorage.setItem("oda-name", S.name);
@@ -641,7 +666,11 @@
       return;
     } // henüz girmemişti
     if (S.rt) return; // zaten yeniden deneme planlı
-    showBanner("Bağlantı koptu, yeniden bağlanılıyor…");
+    showBanner(
+      S.waitTeacher
+        ? "Öğretmenin dönmesi bekleniyor…"
+        : "Bağlantı koptu, yeniden bağlanılıyor…",
+    );
     const delay = Math.min(800 * 2 ** S.retry, 8000) + Math.random() * 400;
     S.retry++;
     S.rt = setTimeout(async () => {
@@ -773,6 +802,7 @@
   // Bekçi: kopuk/hiç kurulamayan bağlantıları kendiliğinden sıfırlar
   function startWatchdog() {
     if (S.wd) return;
+    S.stt = setInterval(sampleStats, 5000);
     S.wd = setInterval(() => {
       if (
         !S.joined ||
@@ -826,6 +856,8 @@
   function onJoined(m) {
     const first = !S.joined,
       same = S.id === m.id;
+    S.locked = !!m.locked;
+    S.waitTeacher = false;
     S.retry = 0;
     S.replace = null;
     hideBanner();
@@ -946,16 +978,13 @@
           "Toplantıdan çıkarıldın",
           "Öğretmen seni bu toplantıdan çıkardı.",
           "warn",
-        ).then(leave);
+        ).then(() => leave("kicked"));
         break;
       case "wait":
         if (S.joined) {
-          freezeSession();
-          notice(
-            "Oda kapandı",
-            "Öğretmen odadan ayrıldı. Öğretmen yeniden girince bağlantıyla tekrar katılabilirsin.",
-            "info",
-          ).then(leave);
+          // sunucu yeniden başladı ya da öğretmen henüz dönmedi: ders ekranında kal, kendiliğinden tekrar dene
+          S.waitTeacher = true;
+          showBanner("Öğretmenin dönmesi bekleniyor…");
           break;
         }
         $("#join").disabled = false;
@@ -964,6 +993,29 @@
           true,
         );
         S.waitTimer = setTimeout(() => $("#join").click(), 4000); // oda açılınca kendiliğinden gir
+        break;
+      case "locked":
+        $("#join").disabled = false;
+        joinMsg("Bu ders şu an kilitli. Öğretmenden odayı açmasını iste.");
+        break;
+      case "blocked":
+        $("#join").disabled = false;
+        showTeacher(true);
+        joinMsg(
+          "Çok fazla hatalı deneme yapıldı. 10 dakika sonra tekrar dene.",
+        );
+        break;
+      case "lock":
+        S.locked = !!m.locked;
+        renderPeople();
+        break;
+      case "ended":
+        freezeSession();
+        notice(
+          "Ders sona erdi",
+          "Öğretmen dersi herkes için bitirdi.",
+          "info",
+        ).then(() => leave("ended"));
         break;
       case "bad-key":
         if (S.joined) {
@@ -1027,6 +1079,7 @@
     <div class="meta"><span class="mic-ic">${icon("mic-off", 14)}</span><span class="nm"></span></div>
     <button class="pin" type="button" aria-label="Sabitle">${icon("pin", 15)}</button>
     <div class="reactions"></div>
+    <span class="qi" hidden aria-hidden="true"><i></i><i></i><i></i></span>
     <div class="conn">Bağlanıyor…</div>`;
     const video = $("video", el);
     video.addEventListener("loadedmetadata", () => fitAnn());
@@ -1479,6 +1532,74 @@
     box.append(node);
     box.scrollTop = box.scrollHeight;
   }
+  const URL_RE = /(https?:\/\/[^\s<>"'`]+)/g;
+  function richText(parent, text) {
+    // güvenli: innerHTML yok, sadece düğüm ekleme
+    const parts = text.split(/(```[\s\S]*?```)/g);
+    parts.forEach((part, i) => {
+      const m = /^```([A-Za-z0-9+#.-]{0,20})\n?([\s\S]*?)\n?```$/.exec(part);
+      if (m && part.length >= 6) {
+        parent.append(codeBlock(m[1], m[2]));
+        return;
+      }
+      let t = part;
+      if (i > 0) t = t.replace(/^\n/, ""); // kod bloğunun hemen çevresindeki satır sonları fazladan boşluk bırakmasın
+      if (i < parts.length - 1) t = t.replace(/\n$/, "");
+      if (t) richInline(parent, t);
+    });
+  }
+  function richInline(parent, text) {
+    text.split(/(`[^`\n]+`)/g).forEach((seg) => {
+      if (seg.length > 2 && seg[0] === "`" && seg.endsWith("`")) {
+        const c = document.createElement("code");
+        c.textContent = seg.slice(1, -1);
+        parent.append(c);
+        return;
+      }
+      seg.split(URL_RE).forEach((s, i) => {
+        if (i % 2 === 0) {
+          if (s) parent.append(document.createTextNode(s));
+          return;
+        }
+        let url = s,
+          tail = "";
+        while (/[.,;:!?)\]]$/.test(url)) {
+          tail = url.slice(-1) + tail;
+          url = url.slice(0, -1);
+        }
+        const a = document.createElement("a");
+        a.href = url;
+        a.textContent = url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        parent.append(a);
+        if (tail) parent.append(document.createTextNode(tail));
+      });
+    });
+  }
+  function codeBlock(lang, code) {
+    const box = document.createElement("div");
+    box.className = "code";
+    const head = document.createElement("div");
+    head.className = "code-h";
+    const l = document.createElement("span");
+    l.textContent = lang || "kod";
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "code-copy";
+    b.textContent = "Kopyala";
+    b.onclick = async () => {
+      b.textContent = (await copyText(code)) ? "Kopyalandı" : "Kopyalanamadı";
+      setTimeout(() => (b.textContent = "Kopyala"), 1500);
+    };
+    head.append(l, b);
+    const pre = document.createElement("pre"),
+      c = document.createElement("code");
+    c.textContent = code;
+    pre.append(c);
+    box.append(head, pre);
+    return box;
+  }
   function chatMsg(name, text, mine) {
     const d = document.createElement("div");
     d.className = "msg" + (mine ? " me" : "");
@@ -1487,7 +1608,7 @@
     who.textContent = mine ? "Sen" : name;
     const tx = document.createElement("div");
     tx.className = "tx";
-    tx.textContent = text;
+    richText(tx, text);
     d.append(who, tx);
     pushMsg(d);
     if (!mine && ($("#panel").hidden || S.tab !== "chat")) {
@@ -1513,18 +1634,30 @@
       );
     chatMsg(S.name, text, true);
     inp.value = "";
+    autoGrowChat();
+  }
+  function autoGrowChat() {
+    const t = $("#chat-in");
+    t.style.height = "auto";
+    t.style.height = Math.min(t.scrollHeight, 120) + "px";
   }
   $("#chat-send").onclick = sendChat;
-  $("#chat-in").addEventListener(
-    "keydown",
-    (e) => e.key === "Enter" && sendChat(),
-  );
+  $("#chat-in").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      sendChat();
+    }
+  });
+  $("#chat-in").addEventListener("input", autoGrowChat);
 
   function renderPeople() {
     const ul = $("#people");
     if (!ul) return;
     const iAmHost = S.id && S.id === S.host;
-    $("#host-tools").hidden = !iAmHost || S.peers.size === 0;
+    $("#host-tools").hidden = !iAmHost;
+    $("#mute-all").hidden = S.peers.size === 0;
+    $("#lock-room").textContent = S.locked ? "Kilidi aç" : "Odayı kilitle";
+    $("#lock-room").classList.toggle("on", !!S.locked);
     ul.innerHTML = "";
     const rows = [
       { id: S.id, name: S.name, state: myState(), me: true },
@@ -1585,32 +1718,78 @@
       ul.append(li);
     });
   }
+  $("#lock-room").onclick = () => {
+    S.locked = !S.locked;
+    send({ type: "lock", locked: S.locked });
+    renderPeople();
+    toast(
+      S.locked ? "Oda kilitlendi. Yeni öğrenci giremez." : "Oda kilidi açıldı",
+      S.locked ? "ok" : "info",
+    );
+  };
+  $("#end-all").onclick = async () => {
+    if (
+      !(await confirmDialog(
+        "Ders herkes için bitirilsin mi?",
+        "Tüm katılımcılar odadan çıkarılır ve oda kapanır.",
+        "Dersi bitir",
+        true,
+      ))
+    )
+      return;
+    send({ type: "end" });
+    leave("ended");
+  };
   $("#mute-all").onclick = () => {
     send({ type: "mute-all" });
     toast("Herkes sessize alındı", "ok");
   };
 
   /* ================= davet, tam ekran, ayrıl, kısayollar ================= */
-  $("#copy-link").onclick = async () => {
-    const url = `${location.origin}/r/${S.room}`;
+  async function copyText(text) {
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(text);
+      return true;
     } catch {
       const ta = document.createElement("textarea");
-      ta.value = url;
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
       document.body.append(ta);
       ta.select();
-      document.execCommand("copy");
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch {}
       ta.remove();
+      return ok;
     }
-    toast("Davet bağlantısı kopyalandı", "ok");
+  }
+  const roomUrl = () => `${location.origin}/r/${S.room}`;
+  $("#copy-link").onclick = async () => {
+    if (await copyText(roomUrl())) toast("Davet bağlantısı kopyalandı", "ok");
+    else
+      toast(
+        "Bağlantı kopyalanamadı. Adres çubuğundan kopyalayabilirsin.",
+        "err",
+      );
   };
+  if (navigator.share) $("#share-link").hidden = false;
+  $("#share-link").onclick = () =>
+    navigator
+      .share({
+        title: "Ders bağlantısı",
+        text: "Derse bu bağlantıyla katıl:",
+        url: roomUrl(),
+      })
+      .catch(() => {});
   $("#fs").onclick = () =>
     document.fullscreenElement
       ? document.exitFullscreen()
       : document.documentElement.requestFullscreen();
 
-  function leave() {
+  function leave(reason) {
+    const wasTeacher = isHost();
     S.leaving = true;
     clearInterval(S.hb);
     clearTimeout(S.rt);
@@ -1621,9 +1800,44 @@
     S.peers.forEach((p) => p.pc.close());
     stopStream(S.localStream);
     stopStream(S.screenStream);
-    location.href = "/";
+    const mins = Math.max(
+      1,
+      Math.round((Date.now() - (S.started || Date.now())) / 60000),
+    );
+    try {
+      sessionStorage.setItem(
+        "oda-last",
+        JSON.stringify({
+          room: S.room,
+          mins,
+          reason: typeof reason === "string" ? reason : "",
+          teacher: wasTeacher,
+        }),
+      );
+    } catch {}
+    location.href = S.room ? "/r/" + encodeURIComponent(S.room) : "/";
   }
-  $("#c-leave").onclick = () => leave();
+  $("#c-leave").onclick = async () => {
+    if (isHost() && S.peers.size > 0) {
+      const c = await askDialog({
+        title: "Dersten ayrılıyorsun",
+        kind: "warn",
+        cancelValue: null,
+        text: "Sadece kendin mi ayrılacaksın, yoksa dersi herkes için mi bitireceksin?",
+        buttons: [
+          { label: "Vazgeç", value: null, style: "ghost" },
+          { label: "Dersi herkes için bitir", value: "end", style: "danger" },
+          { label: "Sadece ben ayrılayım", value: "me", style: "primary" },
+        ],
+      });
+      if (!c) return;
+      if (c === "end") {
+        send({ type: "end" });
+        return leave("ended");
+      }
+    }
+    leave();
+  };
 
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || $("#meeting").hidden) return;
@@ -2914,6 +3128,169 @@
     );
   };
 
+  /* ---------- tüm tahtayı PDF olarak indir ---------- */
+  async function pageToJpeg(pg) {
+    const d = boardDims(pg),
+      Z = 2;
+    const cv = document.createElement("canvas");
+    cv.width = d.W * Z;
+    cv.height = d.H * Z;
+    const x = cv.getContext("2d");
+    x.scale(Z, Z);
+    x.fillStyle = "#fff";
+    x.fillRect(0, 0, d.W, d.H);
+    drawBg(x, pg);
+    (S.wb.layers["p" + pg] || []).forEach((o) => drawObj(x, o));
+    const blob = await new Promise((res) => cv.toBlob(res, "image/jpeg", 0.9));
+    return {
+      w: cv.width,
+      h: cv.height,
+      bytes: new Uint8Array(await blob.arrayBuffer()),
+    };
+  }
+  function buildPdf(imgs) {
+    // her sayfa tek JPEG resim; ek kütüphane gerekmez
+    const enc = new TextEncoder(),
+      chunks = [],
+      offs = [];
+    let pos = 0;
+    const push = (d) => {
+      const u = typeof d === "string" ? enc.encode(d) : d;
+      chunks.push(u);
+      pos += u.length;
+    };
+    const obj = (n, body) => {
+      offs[n] = pos;
+      push(`${n} 0 obj\n${body}\nendobj\n`);
+    };
+    push("%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n");
+    const N = imgs.length;
+    obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    obj(
+      2,
+      `<< /Type /Pages /Kids [${imgs.map((_, i) => `${3 + i * 3} 0 R`).join(" ")}] /Count ${N} >>`,
+    );
+    imgs.forEach((im, i) => {
+      const k = 842 / Math.max(im.w, im.h),
+        W = +(im.w * k).toFixed(2),
+        H = +(im.h * k).toFixed(2);
+      const pg = 3 + i * 3,
+        ct = pg + 1,
+        ix = pg + 2,
+        cs = `q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q`;
+      obj(
+        pg,
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 ${ix} 0 R >> >> /Contents ${ct} 0 R >>`,
+      );
+      obj(ct, `<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
+      offs[ix] = pos;
+      push(
+        `${ix} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.bytes.length} >>\nstream\n`,
+      );
+      push(im.bytes);
+      push("\nendstream\nendobj\n");
+    });
+    const total = 3 + N * 3,
+      xref = pos;
+    let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
+    for (let n = 1; n < total; n++)
+      x += String(offs[n]).padStart(10, "0") + " 00000 n \n";
+    push(
+      x +
+        `trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`,
+    );
+    return new Blob(chunks, { type: "application/pdf" });
+  }
+  $("#b-pdf").onclick = async () => {
+    const pages = [];
+    for (let i = 1; i <= S.wb.pages; i++)
+      if (S.wb.bg[i] || (S.wb.layers["p" + i] || []).length || i === S.wb.page)
+        pages.push(i);
+    toast("PDF hazırlanıyor…", "info", "pdf");
+    try {
+      await Promise.all(
+        pages.map(
+          (pg) => S.wb.bgImg[pg] && S.wb.bgImg[pg].decode().catch(() => {}),
+        ),
+      );
+      const imgs = [];
+      for (const pg of pages) imgs.push(await pageToJpeg(pg));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(buildPdf(imgs));
+      a.download = `ders-${S.room}-${new Date().toISOString().slice(0, 10)}.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      toast(`${pages.length} sayfa PDF olarak indirildi`, "ok", "pdf");
+    } catch {
+      toast("PDF oluşturulamadı. Sayfayı yenileyip tekrar dene.", "err", "pdf");
+    }
+  };
+
+  /* ---------- bağlantı kalitesi ---------- */
+  function qualityOf(rttMs, lossPct) {
+    if (rttMs == null && lossPct == null) return null;
+    if ((rttMs ?? 0) < 150 && (lossPct ?? 0) < 2) return "good";
+    if ((rttMs ?? 0) < 350 && (lossPct ?? 0) < 6) return "ok";
+    return "poor";
+  }
+  function setQuality(el, q, rtt, loss) {
+    const qi = $(".qi", el);
+    if (!qi) return;
+    el.dataset.q = q;
+    qi.hidden = q === "good"; // sadece sorun varsa göster
+    qi.title = `Bağlantı: ${{ good: "iyi", ok: "orta", poor: "zayıf" }[q]}${rtt != null ? " · " + Math.round(rtt) + " ms" : ""}${loss ? " · %" + loss.toFixed(1) + " kayıp" : ""}`;
+  }
+  async function sampleStats() {
+    if (!S.joined || S.leaving || document.hidden) return;
+    let poor = 0,
+      total = 0;
+    for (const [id, p] of S.peers) {
+      if (p.pc.connectionState !== "connected") continue;
+      let rtt = null,
+        lost = 0,
+        recv = 0;
+      try {
+        (await p.pc.getStats()).forEach((r) => {
+          if (
+            r.type === "candidate-pair" &&
+            (r.nominated || r.selected) &&
+            r.state === "succeeded" &&
+            r.currentRoundTripTime != null
+          )
+            rtt = r.currentRoundTripTime * 1000;
+          if (r.type === "inbound-rtp") {
+            lost += r.packetsLost || 0;
+            recv += r.packetsReceived || 0;
+          }
+        });
+      } catch {
+        continue;
+      }
+      const pv = p.statPrev || { lost: 0, recv: 0 };
+      const dl = Math.max(0, lost - pv.lost),
+        dr = Math.max(0, recv - pv.recv);
+      p.statPrev = { lost, recv };
+      const loss = dl + dr > 20 ? (dl / (dl + dr)) * 100 : 0;
+      const q = qualityOf(rtt, loss),
+        t = S.tiles.get(id);
+      if (t && q) setQuality(t.el, q, rtt, loss);
+      total++;
+      if (q === "poor") poor++;
+    }
+    if (total && poor === total) {
+      // herkesle bağlantı zayıfsa: tek seferlik yönlendirme
+      S.poorRuns = (S.poorRuns || 0) + 1;
+      if (S.poorRuns >= 2 && Date.now() - (S.poorToast || 0) > 90000) {
+        S.poorToast = Date.now();
+        toast(
+          "Bağlantın zayıf görünüyor. Görüntü takılırsa kamerayı kapat, ses devam eder.",
+          "warn",
+        );
+      }
+    } else S.poorRuns = 0;
+  }
+
+  /* TEST-HOOK */
   /* ================= başlat ================= */
   startMedia();
 })();

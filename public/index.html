@@ -4,9 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Online Öğretmenim</title>
+<meta name="description" content="Oda: birebir ve küçük grup online dersler için görüntülü görüşme, beyaz tahta ve belge paylaşımı.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#10131A">
+<meta name="application-name" content="Online Öğretmenim">
+<meta property="og:title" content="Online Öğretmenim">
+<meta property="og:description" content="Derse katılmak için bağlantıya tıkla. Kurulum gerekmez.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<noscript><p style="margin:40px;text-align:center">Oda'yı kullanmak için tarayıcında JavaScript açık olmalı.</p></noscript>
 
 <!-- ============ GİRİŞ EKRANI ============ -->
 <div id="lobby" class="lobby">
@@ -58,6 +69,7 @@
       <span class="mark small"></span>
       <span id="room-label" class="room-label"></span>
       <button id="copy-link" class="ghost sm" type="button"><span data-i="copy" data-s="16"></span> Bağlantıyı kopyala</button>
+      <button id="share-link" class="ghost sm" type="button" aria-label="Bağlantıyı paylaş" hidden><span data-i="share" data-s="16"></span> Paylaş</button>
     </div>
     <div class="tb-mid"><span id="timer" class="timer">00:00</span></div>
     <div class="tb-right">
@@ -124,6 +136,7 @@
           </div>
           <div class="tg">
             <button id="b-save" class="tb boardonly" title="PNG olarak kaydet" aria-label="PNG olarak kaydet"><span data-i="download"></span></button>
+            <button id="b-pdf" class="tb boardonly" title="Tüm sayfaları PDF olarak indir" aria-label="Tüm sayfaları PDF olarak indir"><span data-i="filedown"></span></button>
             <button id="b-clear" class="tb hostonly" title="Sayfayı temizle" aria-label="Sayfayı temizle"><span data-i="trash"></span></button>
             <button id="b-annoff" class="tb annonly" title="Kalemi kapat" aria-label="Kalemi kapat"><span data-i="x"></span></button>
             <button id="b-close" class="tb hostonly boardonly" title="Tahtayı kapat" aria-label="Tahtayı kapat"><span data-i="x"></span></button>
@@ -162,13 +175,15 @@
       <div id="view-chat" class="view">
         <div id="msgs" class="msgs"><p class="empty">Henüz mesaj yok. Herkese yazmak için aşağıyı kullan.</p></div>
         <div class="composer">
-          <input id="chat-in" type="text" maxlength="2000" placeholder="Mesaj yaz" autocomplete="off">
+          <textarea id="chat-in" rows="1" maxlength="2000" placeholder="Mesaj yaz" title="Shift+Enter: yeni satır · ``` ile kod bloğu · `kod` ile satır içi kod" autocomplete="off"></textarea>
           <button id="chat-send" class="primary sq" type="button" aria-label="Gönder" data-i="send"></button>
         </div>
       </div>
       <div id="view-people" class="view" hidden>
         <div id="host-tools" class="host-tools" hidden>
           <button id="mute-all" class="ghost sm" type="button">Öğrencileri sessize al</button>
+          <button id="lock-room" class="ghost sm" type="button" title="Kilitliyken öğrenciler yeni giremez">Odayı kilitle</button>
+          <button id="end-all" class="ghost sm dng" type="button">Dersi herkes için bitir</button>
         </div>
         <ul id="people" class="people"></ul>
       </div>

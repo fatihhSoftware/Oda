@@ -29,7 +29,50 @@ process.on("unhandledRejection", (e) =>
 
 /* ================= HTTP ================= */
 const app = express();
-app.use(express.static(path.join(__dirname, "public")));
+app.disable("x-powered-by");
+
+// Güvenlik başlıkları (CSP: sadece kendi dosyaların; WebSocket ve PDF bileşeni için gerekenler açık)
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "font-src 'self' data: blob:",
+  "connect-src 'self' ws: wss:",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+app.use((req, res, next) => {
+  res.set({
+    "Content-Security-Policy": CSP,
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy":
+      "camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=()",
+    "X-Robots-Tag": "noindex, nofollow",
+  });
+  if (req.headers["x-forwarded-proto"] === "https")
+    res.set("Strict-Transport-Security", "max-age=31536000");
+  next();
+});
+// PDF bileşeni sürümlüdür: uzun süre önbellekte kalabilir. Uygulama dosyaları her seferinde kontrol edilir (güncelleme hemen görünür)
+app.use(
+  "/vendor",
+  express.static(path.join(__dirname, "public", "vendor"), {
+    maxAge: "7d",
+    immutable: true,
+  }),
+);
+app.use(
+  express.static(path.join(__dirname, "public"), {
+    setHeaders: (res) => res.set("Cache-Control", "no-cache"),
+  }),
+);
 
 // TURN bilgileri. Sırayla denenir:
 //  1) Cloudflare Realtime TURN (CF_TURN_KEY_ID + CF_TURN_API_TOKEN): kısa ömürlü kimlik bilgisi üretir
@@ -135,6 +178,18 @@ app.get("/r/:room", (req, res) =>
   res.sendFile(path.join(__dirname, "public", "index.html")),
 );
 
+app.use((req, res) => {
+  res
+    .status(404)
+    .type("html")
+    .send(
+      '<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sayfa bulunamadı</title>' +
+        '<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0f131c;color:#e8ebf3;font:16px system-ui,sans-serif;text-align:center">' +
+        '<div><h1 style="margin:0 0 8px">Sayfa bulunamadı</h1><p style="color:#8b93a7;margin:0 0 20px">Aradığın adres yok ya da değişmiş olabilir.</p>' +
+        '<a href="/" style="color:#0f131c;background:#f2b84b;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600">Ana sayfaya dön</a></div>',
+    );
+});
+
 const useTLS = process.env.SSL_KEY && process.env.SSL_CERT;
 const server = useTLS
   ? https.createServer(
@@ -201,6 +256,34 @@ function removePeer(room, peer) {
   broadcast(room, { type: "peer-left", id: peer.id, host: room.host });
 }
 
+/* ---------- Hatalı öğretmen anahtarı denemelerini sınırla ---------- */
+const keyFails = new Map(); // ip -> { n, first, until }
+const FAIL_LIMIT = Number(process.env.KEY_FAIL_LIMIT || 8);
+const clientIp = (req) =>
+  String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "")
+    .split(",")[0]
+    .trim();
+const keyBlocked = (ip) => {
+  const f = keyFails.get(ip);
+  return !!f && f.until > Date.now();
+};
+const noteKeyFail = (ip) => {
+  const now = Date.now();
+  let f = keyFails.get(ip);
+  if (!f || now - f.first > 10 * 60 * 1000) f = { n: 0, first: now, until: 0 };
+  f.n++;
+  if (f.n >= FAIL_LIMIT) f.until = now + 10 * 60 * 1000;
+  keyFails.set(ip, f);
+};
+setInterval(
+  () => {
+    const now = Date.now();
+    for (const [k, f] of keyFails)
+      if (now - f.first > 20 * 60 * 1000 && f.until < now) keyFails.delete(k);
+  },
+  5 * 60 * 1000,
+).unref();
+
 /* ---------- Beyaz tahta yardımcıları ---------- */
 const TOOLS = new Set([
   "pen",
@@ -258,7 +341,8 @@ function cleanObj(o, by) {
 }
 
 /* ================= WebSocket ================= */
-wss.on("connection", (ws) => {
+wss.on("connection", (ws, req) => {
+  const ip = clientIp(req);
   let me = null;
   let room = null;
 
@@ -303,6 +387,7 @@ wss.on("connection", (ws) => {
           id: p.id,
           token: p.token,
           host: r.host,
+          locked: !!r.locked,
           peers: [...r.peers.values()].filter((x) => x.id !== p.id).map(pub),
           wb: snapshot(r),
           brk: brkLeft(r),
@@ -329,15 +414,26 @@ wss.on("connection", (ws) => {
         } catch {}
       }
     }
-    const hasKey = !!msg.key;
-    if (hasKey && !keyOk(msg.key)) {
-      sendWs(ws, { type: "bad-key" });
-      return ws.close();
+    if (msg.key) {
+      if (keyBlocked(ip)) {
+        sendWs(ws, { type: "blocked" });
+        return ws.close();
+      }
+      if (!keyOk(msg.key)) {
+        noteKeyFail(ip);
+        sendWs(ws, { type: "bad-key" });
+        return ws.close();
+      }
+      keyFails.delete(ip);
     }
     let r = rooms.get(roomId);
     if (!r && !keyOk(msg.key)) {
       // oda yok: sadece öğretmen anahtarı olan oda açabilir
       sendWs(ws, { type: "wait" });
+      return ws.close();
+    }
+    if (r && r.locked && !keyOk(msg.key)) {
+      sendWs(ws, { type: "locked" });
       return ws.close();
     }
     if (r && r.peers.size >= MAX_PEERS) {
@@ -358,6 +454,7 @@ wss.on("connection", (ws) => {
           bg: new Map(), // sayfa no -> JPEG data URL (öğretmenin yüklediği PDF/resim)
         },
         brk: null,
+        locked: false,
       };
       rooms.set(roomId, r);
     }
@@ -381,6 +478,7 @@ wss.on("connection", (ws) => {
       id: me.id,
       token: me.token,
       host: room.host,
+      locked: !!room.locked,
       peers: others,
       wb: snapshot(room),
       brk: brkLeft(room),
@@ -458,6 +556,30 @@ wss.on("connection", (ws) => {
       }
       case "mute-all": {
         if (isHost) broadcast(room, { type: "force-mute" }, me.id);
+        break;
+      }
+      case "lock": {
+        if (!isHost) break;
+        room.locked = !!msg.locked;
+        broadcast(room, { type: "lock", locked: room.locked }, me.id);
+        break;
+      }
+      case "end": {
+        // dersi herkes için bitir
+        if (!isHost) break;
+        const all = [...room.peers.values()];
+        rooms.delete(room.id);
+        for (const p of all) {
+          p.gone = true;
+          clearTimeout(p.timer);
+          if (p.id !== me.id) {
+            sendWs(p.ws, { type: "ended" });
+            try {
+              p.ws && p.ws.close();
+            } catch {}
+          }
+        }
+        room.peers.clear();
         break;
       }
       case "kick": {
