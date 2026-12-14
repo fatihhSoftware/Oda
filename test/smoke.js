@@ -9,6 +9,11 @@ const KEY = "test-anahtari-123";
 const BASE = `http://127.0.0.1:${PORT}`;
 let passed = 0,
   failed = 0;
+const DATA = require("fs").mkdtempSync(
+  path.join(require("os").tmpdir(), "oda-test-"),
+);
+const post = (url, body, headers = { "content-type": "application/json" }) =>
+  fetch(BASE + url, { method: "POST", headers, body });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function check(name, ok, extra = "") {
   if (ok) passed++;
@@ -55,6 +60,9 @@ async function main() {
         TEACHER_KEY: KEY,
         GRACE_MS: "400",
         KEY_FAIL_LIMIT: "3",
+        DATA_DIR: DATA,
+        LESSON_MIN_MS: "100",
+        LESSON_GAP_MS: "600",
       },
       stdio: "ignore",
     },
@@ -160,6 +168,47 @@ async function main() {
       s.log.some((o) => o.type === "wb-bg-clear" && o.pages === 1),
     );
 
+    console.log("Sayfalar ve döndürme");
+    send(t2.ws, { type: "wb-bg", page: 1, data: JPG });
+    send(t2.ws, { type: "wb-bg", page: 3, data: JPG });
+    const txt = {
+      id: "r1",
+      t: "text",
+      c: "#111111",
+      w: 20,
+      text: "a",
+      pts: [[100, 50]],
+    };
+    send(t2.ws, { type: "wb-add", layer: "p3", obj: txt });
+    await sleep(100);
+    send(t2.ws, {
+      type: "wb-rotate",
+      page: 3,
+      data: JPG,
+      w: 1600,
+      h: 900,
+      w2: 506,
+      h2: 900,
+    });
+    await sleep(200);
+    const rot = s.log.find((o) => o.type === "wb-rotate");
+    check(
+      "döndürünce çizim de döner",
+      !!rot &&
+        rot.objs[0].r === 90 &&
+        Math.abs(rot.objs[0].pts[0][0] - 477.9) < 0.2 &&
+        rot.objs[0].pts[0][1] === 56.3,
+    );
+    send(t2.ws, { type: "wb-bg-clear", page: 3 });
+    await sleep(200);
+    check(
+      "tek belge kaldırılır",
+      s.log.some((o) => o.type === "wb-bg-clear" && o.only === 3),
+    );
+    send(t2.ws, { type: "wb-clear", layer: "p3" });
+    send(t2.ws, { type: "wb-page", page: 1 });
+    await sleep(100);
+
     console.log("Oda kilidi ve dersi bitirme");
     send(t2.ws, { type: "lock", locked: true });
     await sleep(200);
@@ -214,6 +263,76 @@ async function main() {
     const ls2 = await join("s1", "Veli", "");
     check("sonradan giren aynı süreyi görür", ls2.first.lesson >= 200);
 
+    console.log("Kalıcı tahta ve görünüm");
+    const bt = await join("k1", "Hoca", KEY);
+    const bs = await join("k1", "Ali", "");
+    const obj = { id: "o1", t: "pen", c: "#111111", w: 3, pts: [[1, 1]] };
+    send(bt.ws, { type: "wb-bg", page: 1, data: JPG });
+    send(bt.ws, { type: "wb-add", layer: "p1", obj });
+    send(bs.ws, { type: "wb-view", rect: [0, 0, 0.5, 0.5] });
+    await sleep(80);
+    check("öğrenci görünümü değiştiremez", !has(bt.ws, "wb-view"));
+    send(bt.ws, { type: "wb-view", rect: [0, 0, 0.5, 0.5] });
+    await sleep(80);
+    check("öğretmenin görünümü öğrenciye gider", has(bs.ws, "wb-view"));
+    send(bt.ws, { type: "end" });
+    await sleep(200);
+    const bt2 = await join("k1", "Hoca", KEY);
+    check(
+      "tahta sonraki derste geri gelir",
+      bt2.first.wb.layers.p1?.length === 1 && bt2.first.wb.bg["1"] === JPG,
+    );
+
+    console.log("Dosya gönderme");
+    const bs2 = await join("k1", "Ali", "");
+    const hdr = { "x-peer-id": bs2.first.id, "x-peer-token": bs2.first.token };
+    check(
+      "odada olmayan yükleyemez",
+      (await post("/api/files?room=k1&name=a.txt", "x", {})).status === 403,
+    );
+    const up = await post("/api/files?room=k1&name=ödev.html", "<b>x</b>", hdr);
+    const file = (await up.json()).file;
+    check("dosya yüklenir", up.status === 200 && file.name === "ödev.html");
+    await sleep(80);
+    check(
+      "öğretmene dosya mesajı gider",
+      bt2.ws.log.some((o) => o.file && o.file.id === file.id),
+    );
+    const dl = await fetch(BASE + "/f/" + file.id);
+    check(
+      "html dosyası indirilir, çalıştırılmaz",
+      (await dl.text()) === "<b>x</b>" &&
+        /attachment/.test(dl.headers.get("content-disposition")) &&
+        dl.headers.get("content-type") === "application/octet-stream",
+    );
+    check(
+      "büyük dosya reddedilir",
+      (await post("/api/files?room=k1&name=b", Buffer.alloc(11e6), hdr))
+        .status === 413,
+    );
+
+    console.log("Ders geçmişi");
+    await sleep(200);
+    bs2.ws.close();
+    await sleep(600);
+    check(
+      "anahtarsız geçmiş görülmez",
+      (await post("/api/history", '{"key":"x"}')).status === 403,
+    );
+    const h = await (
+      await post("/api/history", JSON.stringify({ key: KEY }))
+    ).json();
+    const rec = h.lessons.find((l) => l.room === "k1" && l.ms > 250);
+    check("ders kaydedilir", !!rec && rec.students.includes("Ali"));
+    check("öğrenci çıktıktan sonraki süre sayılmaz", !!rec && rec.ms < 800);
+    await post("/api/history/delete", JSON.stringify({ key: KEY, id: rec.id }));
+    const h2 = await (
+      await post("/api/history", JSON.stringify({ key: KEY }))
+    ).json();
+    check("kayıt silinir", !h2.lessons.some((l) => l.id === rec.id));
+    const again = await join("k1", "Veli", "");
+    check("uzun aradan sonra yeni ders başlar", again.first.lesson < 100);
+
     console.log("Hatalı anahtar sınırı");
     check(
       "yanlış anahtar 1",
@@ -237,6 +356,7 @@ async function main() {
     );
   } finally {
     srv.kill();
+    require("fs").rmSync(DATA, { recursive: true, force: true });
   }
   console.log(`\n${passed} başarılı, ${failed} başarısız`);
   process.exit(failed ? 1 : 0);

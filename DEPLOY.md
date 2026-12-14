@@ -94,3 +94,11 @@ Kodu değiştirip `git add . && git commit -m "..." && git push` yapman yeterli;
 - Kodu değiştirdikten sonra `npm test` ile temel kuralları (öğretmen anahtarı, yönetici yetkisi, kilit, belge yükleme) kontrol edebilirsin.
 - Ücretsiz/deneme planlarda kullanım limiti vardır; ders saatlerinde kaynak kullanımına bak.
 - Sorun olursa Railway'de **Deploy Logs** sekmesine bak; tarayıcıda F12 → Console de ipucu verir.
+
+## Kalıcı disk (Volume) — tahta, ders geçmişi ve dosyalar için gerekli
+
+Volume yoksa her yeni yayında bu veriler silinir.
+
+1. Railway proje ekranında boş alana sağ tıkla (ya da ⌘K / Ctrl+K) ve **Volume** oluştur.
+2. Bu uygulamanın servisine bağla.
+3. Mount path olarak `/app/data` yaz ve yayınla. Uygulama yolu kendiliğinden algılar.

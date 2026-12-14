@@ -34,6 +34,17 @@ Tarayıcıda `http://localhost:3000` aç. Aynı bilgisayarda iki sekme açıp ay
   çizimler izleyenlerde paylaşılan görüntünün üstünde görünür. Paylaşım bitince çizimler silinir.
 - **Mola modu:** öğretmen 5/10/15/30 dk veya özel süre seçer; herkeste geri sayım ekranı açılır, öğrencilerin
   mikrofonu kapanır, süre bitince ders otomatik devam eder. +5 dk uzatma ve erken bitirme var.
+- **Yakınlaştırma:** tahtada ve belgede %50–%400. Araç çubuğundaki büyüteçler, `+` / `-` / `0` tuşları, Ctrl + fare tekerleği
+  (ya da touchpad'de iki parmak sıkıştırma), telefonda iki parmak. Yakınlaştırınca tekerlek, iki parmak veya "kaydır" aracıyla gezilir.
+  Herkesin görünümü kendine aittir.
+- **Ders süresi:** öğretmen odadayken öğrenci derse girince başlar ve herkeste aynı görünür. 10 dakikadan uzun ayrı kalınırsa yeni ders sayılır.
+- **Görünüm eşitleme:** öğretmenin yakınlaştırdığı yeri öğrenci de görür (tahtadaki "Görünümümü eşitle").
+- **Ders geçmişi:** tarih, öğrenci, süre; aylık toplam ve CSV indirme. Giriş ekranında öğretmen kutusunda ve "Katılımcılar" panelinde.
+- **Kalıcı tahta:** aynı oda koduyla dönünce sayfalar, belge ve çizimler geri gelir (90 gün). "Tahtayı sıfırla" ile silinir.
+- **Sayfalar ve belgeler:** açılan PDF/resim bulunduğun sayfaya, o sayfa doluysa sona eklenir; diğer sayfalar silinmez.
+  Ters ya da yan duran sayfa "döndür" düğmesiyle 90° döndürülür (çizimler de birlikte döner).
+- **Sohbetten dosya:** en fazla 10 MB, 30 gün saklanır.
+- **Paylaşımda ses:** Chrome/Edge'de sekme paylaşırken "Sekme sesini de paylaş" işaretlenirse ses de gider.
 - **İzin kontrolü:** varsayılan olarak sadece öğretmen çizer. "Öğrenciler çizebilsin" ile herkese açılır.
   Öğrenciler yalnızca kendi çizdiklerini silebilir.
 
@@ -94,18 +105,17 @@ Sunucuyu ayrı bir portta başlatıp 30'dan fazla kuralı denetler (anahtar, yö
 
 - Mesh mimarisi: herkes herkese doğrudan bağlanır. 6-8 kişiye kadar rahat çalışır.
   Daha kalabalık dersler için bir SFU (LiveKit, mediasoup) gerekir.
-- Oda bilgileri sunucu belleğindedir; sunucu yeniden başlarsa tahta içeriği ve açık odalar sıfırlanır
-  (kullanıcılar otomatik yeniden girer, öğretmen yetkisi ilk giren kişiye geçer).
-- Kayıt, sanal arka plan, bekleme odası, şifreli oda, PDF/slayt yükleme henüz yok.
+- Açık oda oturumları sunucu belleğindedir; sunucu yeniden başlarsa kullanıcılar otomatik yeniden girer.
+- Tahta, ders geçmişi ve dosyalar diske yazılır. Railway'de bunun için Volume gerekir (bkz. `DEPLOY.md`).
+- Sohbet yazışmaları saklanmaz. Ders video kaydı yok.
 
 ## Dosyalar
 
 - `server.js` — Express + WebSocket sinyal sunucusu (odalar, oturum devamı, tahta, mola)
 - `public/index.html`, `public/style.css`, `public/app.js` — arayüz ve WebRTC istemcisi
+- `store.js` — kalıcı veriler (tahta, ders geçmişi, dosyalar)
 - `DEPLOY.md` — GitHub + Railway ile yayına alma
 
-## Yol haritası (henüz yok)
+## Kalıcı veri ayarları
 
-- Ders kaydı (video), sohbetten dosya gönderme, ekran paylaşırken sekme sesi
-- 8 kişiden kalabalık sınıflar için SFU (LiveKit)
-- Arka plan bulanıklaştırma, ders notlarının kalıcı saklanması, randevu/takvim
+`DATA_DIR` (varsayılan: Railway Volume yolu, yoksa `./data`), `BOARD_KEEP_DAYS` (90), `FILE_KEEP_DAYS` (30), `FILES_MAX_MB` (200), `MAX_FILE_MB` (10).

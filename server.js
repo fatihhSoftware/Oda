@@ -6,6 +6,7 @@ const https = require("https");
 const crypto = require("crypto");
 const express = require("express");
 const { WebSocketServer } = require("ws");
+const store = require("./store");
 
 const PORT = process.env.PORT || 3000;
 const MAX_PEERS = Number(process.env.MAX_PEERS || 8); // mesh mimarisinde 6-8 kişi idealdir
@@ -173,6 +174,98 @@ app.get("/api/config", async (req, res) => {
   res.json({ iceServers, maxPeers: MAX_PEERS });
 });
 
+/* ---------- ders geçmişi (sadece öğretmen anahtarıyla) ---------- */
+const jsonBody = express.json({ limit: "2kb" });
+function teacherOnly(req, res, next) {
+  const ip = clientIp(req);
+  if (keyBlocked(ip)) return res.status(429).json({ error: "blocked" });
+  if (!keyOk(req.body && req.body.key)) {
+    noteKeyFail(ip);
+    return res.status(403).json({ error: "bad-key" });
+  }
+  keyFails.delete(ip);
+  res.set("Cache-Control", "no-store");
+  next();
+}
+app.post("/api/history", jsonBody, teacherOnly, (req, res) => {
+  saveAllLessons(); // süren ders de güncel görünsün
+  res.json({ lessons: store.listLessons() });
+});
+app.post("/api/history/delete", jsonBody, teacherOnly, (req, res) => {
+  const id = String(req.body.id || "");
+  for (const r of rooms.values()) if (r.lessonId === id) r.noRecord = true;
+  store.deleteLesson(id);
+  res.json({ ok: true });
+});
+
+/* ---------- sohbetten dosya gönderme ---------- */
+const MAX_FILE = Number(process.env.MAX_FILE_MB || 10) * 1024 * 1024;
+// önce kimlik denetlenir, sonra gövde okunur: odada olmayan kimse yükleyemez
+function roomMember(req, res, next) {
+  const room = rooms.get(String(req.query.room || ""));
+  const p = room && room.peers.get(String(req.get("x-peer-id") || ""));
+  if (!p || p.gone || p.token !== req.get("x-peer-token"))
+    return res.status(403).json({ error: "auth" });
+  const now = Date.now();
+  p.uploads = (p.uploads || []).filter((t) => now - t < 10 * 60 * 1000);
+  if (p.uploads.length >= 20) return res.status(429).json({ error: "rate" });
+  p.uploads.push(now);
+  req.member = { room, peer: p };
+  next();
+}
+app.post(
+  "/api/files",
+  roomMember,
+  express.raw({ type: () => true, limit: MAX_FILE }),
+  (req, res) => {
+    const name =
+      String(req.query.name || "")
+        .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069\\/]/g, "")
+        .trim()
+        .slice(-120) || "dosya";
+    if (!Buffer.isBuffer(req.body) || !req.body.length)
+      return res.status(400).json({ error: "empty" });
+    const meta = store.saveFile(name, req.body);
+    if (!meta) return res.status(507).json({ error: "disk" });
+    const file = {
+      id: meta.id,
+      name: meta.name,
+      size: meta.size,
+      image: meta.image,
+    };
+    const { room, peer } = req.member;
+    broadcast(
+      room,
+      {
+        type: "chat",
+        from: peer.id,
+        name: peer.name,
+        text: "",
+        file,
+        ts: Date.now(),
+      },
+      peer.id,
+    );
+    res.json({ file });
+  },
+);
+app.get("/f/:id", (req, res, next) => {
+  const f = store.getFile(req.params.id);
+  if (!f) return next();
+  const safe = encodeURIComponent(f.name).replace(
+    /['()*]/g,
+    (c) => "%" + c.charCodeAt(0).toString(16),
+  );
+  // resim dışındaki her şey indirilir; tarayıcı içinde çalıştırılamaz
+  res.set({
+    "Content-Type": f.type || "application/octet-stream",
+    "Content-Disposition": `${f.image ? "inline" : "attachment"}; filename*=UTF-8''${safe}`,
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+    "Cache-Control": "private, max-age=3600",
+  });
+  res.sendFile(f.path, { dotfiles: "allow" }, (e) => e && next());
+});
+
 app.get("/health", (req, res) => res.send("ok"));
 app.get("/r/:room", (req, res) =>
   res.sendFile(path.join(__dirname, "public", "index.html")),
@@ -188,6 +281,12 @@ app.use((req, res) => {
         '<div><h1 style="margin:0 0 8px">Sayfa bulunamadı</h1><p style="color:#8b93a7;margin:0 0 20px">Aradığın adres yok ya da değişmiş olabilir.</p>' +
         '<a href="/" style="color:#0f131c;background:#f2b84b;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600">Ana sayfaya dön</a></div>',
     );
+});
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const code = err.status || 500;
+  res.status(code).json({ error: code === 413 ? "too-big" : "error" });
 });
 
 const useTLS = process.env.SSL_KEY && process.env.SSL_CERT;
@@ -239,11 +338,13 @@ const cleanState = (s = {}) => ({
 
 function removePeer(room, peer) {
   if (!room.peers.has(peer.id) || peer.gone) return;
+  if (touchLesson(room)) saveLesson(room);
   peer.gone = true;
   clearTimeout(peer.timer);
   room.peers.delete(peer.id);
   if (peer.state && peer.state.screen && room.peers.size) clearAnn(room);
   if (room.peers.size === 0) {
+    flushBoard(room);
     rooms.delete(room.id);
     return;
   }
@@ -313,9 +414,15 @@ const snapshot = (room) => ({
   allow: room.wb.allow,
   page: room.wb.page,
   pages: room.wb.pages,
+  view: room.wb.view,
   layers: Object.fromEntries(room.wb.layers),
   bg: Object.fromEntries(room.wb.bg),
 });
+const jpegOk = (d) =>
+  typeof d === "string" &&
+  d.length <= 480000 &&
+  /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d);
+
 function cleanObj(o, by) {
   if (
     !o ||
@@ -336,20 +443,78 @@ function cleanObj(o, by) {
     w: Math.min(Math.max(Number(o.w) || 4, 1), 100),
     pts,
     text: o.t === "text" ? String(o.text || "").slice(0, 200) : undefined,
+    r: o.t === "text" && [90, 180, 270].includes(o.r) ? o.r : undefined,
     by,
   };
 }
 
 /* ---------- ders süresi: öğretmen ve en az bir öğrenci aynı anda odadayken başlar ---------- */
+const LESSON_GAP_MS = Number(process.env.LESSON_GAP_MS || 10 * 60 * 1000); // bu kadar ayrı kalınırsa yeni ders sayılır
+const LESSON_MIN_MS = Number(process.env.LESSON_MIN_MS || 60 * 1000); // daha kısası geçmişe yazılmaz
 const lessonMs = (room) =>
   room.startedAt ? Date.now() - room.startedAt : null; // null: henüz başlamadı
+const onlinePeers = (room) =>
+  [...room.peers.values()].filter((p) => !p.gone && isOpen(p.ws));
+const together = (list) =>
+  list.some((p) => p.teacher) && list.some((p) => !p.teacher);
+// birlikte geçirilen son anı ve katılan isimleri güncelle
+// leaving: bağlantısı tam şu an kapanan kişi (o ana kadar derste sayılır)
+function touchLesson(room, leaving) {
+  const online = onlinePeers(room);
+  if (leaving && !online.includes(leaving)) online.push(leaving);
+  if (!room.startedAt || !together(online)) return false;
+  room.lastTogether = Date.now();
+  for (const p of online)
+    if (p.teacher) room.teacherName = p.name;
+    else room.students.add(p.name);
+  return true;
+}
+// geçmişe yazılan süre: başlangıçtan, ikisinin birlikte olduğu son ana kadar
+function saveLesson(room) {
+  if (!room.startedAt || room.noRecord) return;
+  const ms = room.lastTogether - room.startedAt;
+  if (ms < LESSON_MIN_MS) return;
+  store.upsertLesson({
+    id: room.lessonId,
+    room: room.id,
+    start: room.startedAt,
+    ms,
+    teacher: room.teacherName,
+    students: [...room.students],
+  });
+}
+function saveAllLessons() {
+  for (const r of rooms.values()) if (touchLesson(r)) saveLesson(r);
+}
+setInterval(saveAllLessons, 10000).unref();
+
 function startLesson(room, joinerId) {
-  if (room.startedAt) return;
-  const online = [...room.peers.values()].filter((p) => isOpen(p.ws));
-  if (!online.some((p) => p.teacher) || !online.some((p) => !p.teacher)) return;
+  if (!together(onlinePeers(room))) return;
+  if (room.startedAt && Date.now() - room.lastTogether <= LESSON_GAP_MS) {
+    touchLesson(room);
+    return;
+  }
   room.startedAt = Date.now();
+  room.lessonId = crypto.randomBytes(8).toString("hex");
+  room.students = new Set();
+  room.noRecord = false;
+  touchLesson(room);
   // katılan kişi süreyi "joined" mesajında alır, diğerlerine ayrıca bildirilir
   broadcast(room, { type: "lesson", ms: 0 }, joinerId);
+}
+
+/* ---------- tahtayı diske yaz (kısa gecikmeyle, toplu) ---------- */
+function markBoard(room, kind) {
+  room.dirty.add(kind);
+  if (!room.saveTimer)
+    room.saveTimer = setTimeout(() => flushBoard(room), 3000);
+}
+function flushBoard(room) {
+  clearTimeout(room.saveTimer);
+  room.saveTimer = null;
+  if (room.dirty.has("draw")) store.saveDraw(room.id, room.wb);
+  if (room.dirty.has("bg")) store.saveBg(room.id, room.wb);
+  room.dirty.clear();
 }
 
 /* ================= WebSocket ================= */
@@ -455,6 +620,7 @@ wss.on("connection", (ws, req) => {
       return ws.close();
     }
     if (!r) {
+      const saved = store.loadBoard(roomId); // önceki dersten kalan tahta
       r = {
         id: roomId,
         host: null,
@@ -462,11 +628,15 @@ wss.on("connection", (ws, req) => {
         wb: {
           open: false,
           allow: false,
-          page: 1,
-          pages: 1,
-          layers: new Map(),
-          bg: new Map(), // sayfa no -> JPEG data URL (öğretmenin yüklediği PDF/resim)
+          page: saved.page,
+          pages: saved.pages,
+          layers: saved.layers,
+          bg: saved.bg, // sayfa no -> JPEG data URL (öğretmenin yüklediği PDF/resim)
+          view: null, // öğretmenin eşitlenen görünümü
         },
+        dirty: new Set(),
+        saveTimer: null,
+        lastTogether: 0,
         brk: null,
         startedAt: null,
         locked: false,
@@ -584,6 +754,8 @@ wss.on("connection", (ws, req) => {
       case "end": {
         // dersi herkes için bitir
         if (!isHost) break;
+        if (touchLesson(room)) saveLesson(room);
+        flushBoard(room);
         const all = [...room.peers.values()];
         rooms.delete(room.id);
         for (const p of all) {
@@ -623,17 +795,14 @@ wss.on("connection", (ws, req) => {
         const pg = parseInt(msg.page, 10);
         const d = msg.data;
         if (!(pg >= 1 && pg <= 60)) break;
-        if (
-          typeof d !== "string" ||
-          d.length > 480000 ||
-          !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d)
-        )
-          break;
+        if (!jpegOk(d)) break;
         let total = d.length;
         for (const [k, v] of room.wb.bg) if (k !== pg) total += v.length;
         if (total > 32e6) break;
         room.wb.bg.set(pg, d);
         room.wb.pages = Math.max(room.wb.pages, pg);
+        markBoard(room, "bg");
+        markBoard(room, "draw");
         broadcast(
           room,
           { type: "wb-bg", page: pg, data: d, pages: room.wb.pages },
@@ -643,6 +812,14 @@ wss.on("connection", (ws, req) => {
       }
       case "wb-bg-clear": {
         if (!isHost) break;
+        if (msg.page !== undefined) {
+          // yalnız bir sayfanın belgesi; sayfa sayısı ve diğerleri değişmez
+          const only = parseInt(msg.page, 10);
+          if (!room.wb.bg.delete(only)) break;
+          markBoard(room, "bg");
+          broadcast(room, { type: "wb-bg-clear", only }, me.id);
+          break;
+        }
         room.wb.bg.clear();
         // belgeyle gelen boş sayfalar kalmasın: çizim olan en yüksek sayfaya kadar tut
         let used = 1;
@@ -652,11 +829,38 @@ wss.on("connection", (ws, req) => {
         }
         room.wb.pages = used;
         if (room.wb.page > used) room.wb.page = used;
+        markBoard(room, "bg");
+        markBoard(room, "draw");
         broadcast(
           room,
           { type: "wb-bg-clear", pages: used, page: room.wb.page },
           me.id,
         );
+        break;
+      }
+      case "wb-rotate": {
+        // belge 90° saat yönünde döner; o sayfadaki çizimler de birlikte döner
+        if (!isHost) break;
+        const pg = parseInt(msg.page, 10);
+        const { data: d, w, h, w2, h2 } = msg;
+        if (!room.wb.bg.has(pg) || !jpegOk(d)) break;
+        if (![w, h, w2, h2].every((n) => n >= 1 && n <= 5000)) break;
+        room.wb.bg.set(pg, d);
+        const scale = h2 / w;
+        const objs = (room.wb.layers.get("p" + pg) || []).map((o) => ({
+          ...o,
+          pts: o.pts.map(([x, y]) => [
+            Math.round((1 - y / h) * w2 * 10) / 10,
+            Math.round((x / w) * h2 * 10) / 10,
+          ]),
+          w: Math.min(Math.max(o.w * scale, 1), 100),
+          r: o.t === "text" ? ((o.r || 0) + 90) % 360 || undefined : undefined,
+        }));
+        if (objs.length) room.wb.layers.set("p" + pg, objs);
+        markBoard(room, "bg");
+        markBoard(room, "draw");
+        // gönderen de dahil herkes aynı sonucu sunucudan alır
+        broadcast(room, { type: "wb-rotate", page: pg, data: d, objs });
         break;
       }
       case "wb-allow": {
@@ -670,6 +874,7 @@ wss.on("connection", (ws, req) => {
         const pg = Math.min(Math.max(parseInt(msg.page, 10) || 1, 1), 60);
         room.wb.page = pg;
         room.wb.pages = Math.max(room.wb.pages, pg);
+        markBoard(room, "draw");
         broadcast(
           room,
           { type: "wb-page", page: pg, pages: room.wb.pages },
@@ -687,6 +892,7 @@ wss.on("connection", (ws, req) => {
         if (arr.length >= 5000) break;
         arr.push(obj);
         room.wb.layers.set(msg.layer, arr);
+        markBoard(room, "draw");
         broadcast(room, { type: "wb-add", layer: msg.layer, obj }, me.id);
         break;
       }
@@ -714,6 +920,7 @@ wss.on("connection", (ws, req) => {
           return true;
         });
         room.wb.layers.set(msg.layer, keep);
+        markBoard(room, "draw");
         if (removed.length)
           broadcast(
             room,
@@ -729,7 +936,34 @@ wss.on("connection", (ws, req) => {
         )
           break;
         room.wb.layers.set(msg.layer, []);
+        markBoard(room, "draw");
         broadcast(room, { type: "wb-clear", layer: msg.layer }, me.id);
+        break;
+      }
+      case "wb-view": {
+        // öğretmenin baktığı bölge (sayfaya göre 0..1); null: eşitleme kapalı
+        if (!isHost) break;
+        const r = msg.rect;
+        room.wb.view =
+          Array.isArray(r) &&
+          r.length === 4 &&
+          r.every((n) => typeof n === "number" && n >= 0 && n <= 1) &&
+          r[2] > r[0] &&
+          r[3] > r[1]
+            ? r
+            : null;
+        broadcast(room, { type: "wb-view", rect: room.wb.view }, me.id);
+        break;
+      }
+      case "wb-reset": {
+        // kayıtlı tahtayı tamamen sıfırla
+        if (!isHost) break;
+        room.wb.layers.clear();
+        room.wb.bg.clear();
+        room.wb.page = room.wb.pages = 1;
+        markBoard(room, "bg");
+        markBoard(room, "draw");
+        broadcast(room, { type: "wb-reset" }, me.id);
         break;
       }
       case "wb-ptr": {
@@ -771,6 +1005,7 @@ wss.on("connection", (ws, req) => {
     clearInterval(rl);
     // Soket başka bir bağlantı tarafından devralındıysa veya kişi zaten çıkarıldıysa bir şey yapma
     if (!me || !room || me.gone || me.ws !== ws) return;
+    if (touchLesson(room, me)) saveLesson(room);
     me.ws = null;
     // Kısa bir süre bekle: kişi geri dönerse aynı oturumdan devam eder, kimse "ayrıldı" görmez
     const peer = me,
@@ -801,6 +1036,8 @@ server.listen(PORT, "0.0.0.0", () => {
 function shutdown() {
   console.log("Kapanıyor, istemcilere haber veriliyor…");
   clearInterval(heartbeat);
+  saveAllLessons();
+  for (const r of rooms.values()) flushBoard(r);
   for (const ws of wss.clients) {
     try {
       ws.close(1012, "restart");

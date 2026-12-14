@@ -57,6 +57,7 @@
       <div id="teacher-box" hidden>
         <label for="key">Öğretmen anahtarı</label>
         <input id="key" type="password" autocomplete="current-password" spellcheck="false">
+        <button id="l-history" class="ghost" type="button">Ders geçmişi</button>
       </div>
     </section>
   </main>
@@ -128,6 +129,7 @@
           </div>
           <span class="spacer"></span>
           <span id="b-ro" class="ro-note" hidden>Sadece izleme</span>
+          <label class="switch boardonly hostonly" title="Yakınlaştırdığın yeri öğrenciler de görür"><input id="b-sync" type="checkbox" checked> Görünümümü eşitle</label>
           <label id="b-allow-wrap" class="switch" hidden><input id="b-allow" type="checkbox"> Öğrenciler çizebilsin</label>
           <div class="tg pager boardonly">
             <button id="b-prev" class="tb" title="Önceki sayfa" aria-label="Önceki sayfa"><span data-i="chev-l"></span></button>
@@ -137,6 +139,7 @@
           </div>
           <div class="tg boardonly hostonly">
             <button id="b-doc" class="tb" title="PDF veya resim aç" aria-label="PDF veya resim aç"><span data-i="file"></span></button>
+            <button id="b-rotate" class="tb" title="Belgeyi döndür (90°)" aria-label="Belgeyi döndür" hidden><span data-i="rotate"></span></button>
             <button id="b-docoff" class="tb" title="Belgeyi kaldır" aria-label="Belgeyi kaldır" hidden><span data-i="x"></span></button>
             <input id="b-file" type="file" accept="application/pdf,image/*" hidden>
           </div>
@@ -150,6 +153,7 @@
         </div>
         <div id="bwrap" class="bwrap">
           <canvas id="bc" class="bc"></canvas>
+          <button id="b-follow" type="button" hidden>Öğretmeni takip et</button>
           <input id="btext" class="btext" type="text" maxlength="200" hidden>
         </div>
       </section>
@@ -181,6 +185,8 @@
       <div id="view-chat" class="view">
         <div id="msgs" class="msgs"><p class="empty">Henüz mesaj yok. Herkese yazmak için aşağıyı kullan.</p></div>
         <div class="composer">
+          <button id="chat-attach" class="ghost sq" type="button" aria-label="Dosya gönder" title="Dosya gönder (en fazla 10 MB)" data-i="clip"></button>
+          <input id="chat-file" type="file" hidden>
           <textarea id="chat-in" rows="1" maxlength="2000" placeholder="Mesaj yaz" title="Shift+Enter: yeni satır · ``` ile kod bloğu · `kod` ile satır içi kod" autocomplete="off"></textarea>
           <button id="chat-send" class="primary sq" type="button" aria-label="Gönder" data-i="send"></button>
         </div>
@@ -189,6 +195,8 @@
         <div id="host-tools" class="host-tools" hidden>
           <button id="mute-all" class="ghost sm" type="button">Öğrencileri sessize al</button>
           <button id="lock-room" class="ghost sm" type="button" title="Kilitliyken öğrenciler yeni giremez">Odayı kilitle</button>
+          <button id="m-history" class="ghost sm" type="button">Ders geçmişi</button>
+          <button id="reset-board" class="ghost sm dng" type="button">Tahtayı sıfırla</button>
           <button id="end-all" class="ghost sm dng" type="button">Dersi herkes için bitir</button>
         </div>
         <ul id="people" class="people"></ul>

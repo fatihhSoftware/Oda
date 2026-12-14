@@ -60,6 +60,9 @@
       '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/>',
     "zoom-out":
       '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M8 11h6"/>',
+    clip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+    rotate:
+      '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
     move: '<path d="M12 2v20"/><path d="M2 12h20"/><path d="m15 19-3 3-3-3"/><path d="m19 9 3 3-3 3"/><path d="m5 9-3 3 3 3"/><path d="m9 5 3-3 3 3"/>',
     presentation:
       '<path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5"/>',
@@ -273,6 +276,9 @@
       curSf: null,
       erasing: false,
       lasering: false,
+      sync: true, // öğretmen: görünümüm öğrencilere yansısın
+      hostView: null,
+      follow: true,
     },
     unread: 0,
     tab: "chat",
@@ -967,7 +973,7 @@
         break;
       }
       case "chat":
-        chatMsg(m.name, m.text, false);
+        chatMsg(m.name, m.text, false, m.file);
         break;
       case "reaction":
         floatReaction(m.id, m.emoji);
@@ -1205,6 +1211,53 @@
       ? S.screenStream.getVideoTracks()[0]
       : S.localStream.getVideoTracks()[0] || null;
 
+  /* ---- ekran paylaşımının sesi: mikrofonla karıştırılıp aynı ses kanalından gönderilir ---- */
+  const outgoingAudio = () =>
+    S.mix ? S.mix.track : S.localStream.getAudioTracks()[0];
+  const sendAudio = () => {
+    const t = outgoingAudio() || null;
+    S.peers.forEach((p) => p.senders.audio.replaceTrack(t).catch(() => {}));
+  };
+  function mixMic() {
+    if (!S.mix) return;
+    if (S.mix.mic) S.mix.mic.disconnect();
+    S.mix.mic = null;
+    const t = S.localStream.getAudioTracks()[0];
+    if (!t) return;
+    S.mix.mic = ctx().createMediaStreamSource(new MediaStream([t]));
+    S.mix.mic.connect(S.mix.dest);
+  }
+  function startMix(screenAudio) {
+    try {
+      const dest = ctx().createMediaStreamDestination();
+      const screen = ctx().createMediaStreamSource(
+        new MediaStream([screenAudio]),
+      );
+      screen.connect(dest);
+      S.mix = {
+        dest,
+        screen,
+        mic: null,
+        track: dest.stream.getAudioTracks()[0],
+      };
+      mixMic(); // mikrofon kapatılınca yalnızca kendi sesin susar, paylaşımın sesi devam eder
+      ctx().resume();
+      sendAudio();
+    } catch (e) {
+      console.warn("paylaşım sesi", e);
+      S.mix = null;
+    }
+  }
+  function stopMix() {
+    if (!S.mix) return;
+    const m = S.mix;
+    S.mix = null;
+    m.screen.disconnect();
+    if (m.mic) m.mic.disconnect();
+    m.track.stop();
+    sendAudio();
+  }
+
   function addPeer(info) {
     if (S.peers.has(info.id)) return;
     const peer = {
@@ -1225,7 +1278,7 @@
     S.peers.set(info.id, peer);
     const pc = peer.pc;
 
-    const at = S.localStream.getAudioTracks()[0];
+    const at = outgoingAudio();
     const vt = currentVideoTrack();
     peer.senders.audio = pc.addTransceiver(at || "audio", {
       direction: "sendrecv",
@@ -1375,7 +1428,12 @@
       // surfaceSwitching: paylaşırken tarayıcının "sekmeyi değiştir" düğmesi çıkar
       S.screenStream = await gdm({
         video: { frameRate: { ideal: 30, max: 30 }, cursor: "always" },
-        audio: false,
+        // sekme sesi (video, dinleme parçası): ses işleme filtreleri kapalı ki bozulmasın
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
         selfBrowserSurface: "exclude",
         surfaceSwitching: "include",
         systemAudio: "exclude",
@@ -1396,6 +1454,8 @@
     } catch {} // PDF/yazı/foto: çözünürlük korunsun, bulanıklaşmasın
     track.onended = stopShare;
     S.sharing = true;
+    const screenAudio = S.screenStream.getAudioTracks()[0];
+    if (screenAudio) startMix(screenAudio);
     const surf =
       (track.getSettings && track.getSettings().displaySurface) || "";
     Promise.all(
@@ -1412,6 +1472,12 @@
     sendState();
     renderPeople();
     layout();
+    if (S.mix) toast("Paylaşımın sesi de öğrenciye gidiyor", "ok");
+    else if (surf === "browser")
+      toast(
+        "Ses gitmiyor. Ses için paylaşırken “Sekme sesini de paylaş” seçeneğini aç.",
+        "info",
+      );
     if (surf === "monitor")
       toast(
         "Tüm ekran paylaşılıyor. Oda penceresi görünürse öğrenci kendini iç içe görür; küçültme, yanda aç.",
@@ -1459,6 +1525,7 @@
   }
   function stopShare() {
     if (!S.sharing) return;
+    stopMix();
     stopStream(S.screenStream);
     S.screenStream = null;
     S.sharing = false;
@@ -1623,7 +1690,75 @@
     box.append(head, pre);
     return box;
   }
-  function chatMsg(name, text, mine) {
+  const fileSize = (n) =>
+    n < 1024 * 1024
+      ? Math.max(1, Math.round(n / 1024)) + " KB"
+      : (n / 1048576).toFixed(1).replace(".", ",") + " MB";
+  function fileCard(f) {
+    const a = document.createElement("a");
+    a.className = "file";
+    a.href = "/f/" + encodeURIComponent(f.id);
+    a.target = "_blank"; // aynı sekmede açılırsa dersten çıkılır
+    a.rel = "noopener";
+    if (f.image) {
+      const im = document.createElement("img");
+      im.src = a.href;
+      im.alt = f.name;
+      im.onload = () => ($("#msgs").scrollTop = $("#msgs").scrollHeight);
+      a.append(im);
+    } else a.download = f.name;
+    const cap = document.createElement("span");
+    cap.textContent = `${f.name} (${fileSize(f.size)})`;
+    a.append(cap);
+    return a;
+  }
+  const MAX_FILE_MB = 10;
+  async function sendFile(f) {
+    if (!f) return;
+    if (f.size > MAX_FILE_MB * 1024 * 1024)
+      return toast(`Dosya çok büyük (en fazla ${MAX_FILE_MB} MB)`, "err");
+    if (!f.size) return toast("Dosya boş", "err");
+    toast("Dosya gönderiliyor…", "info", "up");
+    try {
+      const r = await fetch(
+        `/api/files?room=${encodeURIComponent(S.room)}&name=${encodeURIComponent(f.name)}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/octet-stream",
+            "x-peer-id": S.id,
+            "x-peer-token": S.token,
+          },
+          body: f,
+        },
+      );
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok)
+        throw new Error(
+          r.status === 413
+            ? "Dosya çok büyük"
+            : r.status === 429
+              ? "Çok fazla dosya gönderdin, biraz bekle"
+              : "Dosya gönderilemedi",
+        );
+      chatMsg(S.name, "", true, j.file);
+      toast("Dosya gönderildi", "ok", "up");
+    } catch (e) {
+      toast(
+        e instanceof TypeError ? "Bağlantı hatası, dosya gitmedi" : e.message,
+        "err",
+        "up",
+      );
+    }
+  }
+  $("#chat-attach").onclick = () => $("#chat-file").click();
+  $("#chat-file").onchange = (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    sendFile(f);
+  };
+
+  function chatMsg(name, text, mine, file) {
     const d = document.createElement("div");
     d.className = "msg" + (mine ? " me" : "");
     const who = document.createElement("div");
@@ -1631,7 +1766,8 @@
     who.textContent = mine ? "Sen" : name;
     const tx = document.createElement("div");
     tx.className = "tx";
-    richText(tx, text);
+    if (file) tx.append(fileCard(file));
+    else richText(tx, text);
     d.append(who, tx);
     pushMsg(d);
     if (!mine && ($("#panel").hidden || S.tab !== "chat")) {
@@ -1889,13 +2025,15 @@
 
   // İki çizim yüzeyi: "board" (beyaz tahta) ve "ann" (paylaşılan ekranın üstündeki şeffaf kalem katmanı)
   // Tahta, sayfadaki belgenin oranına uyar (dikey PDF'te dar ve uzun, yatay resimde geniş). Belge yoksa 16:9.
+  const MAX_PAGES = 60;
+  const dimsFor = (r) =>
+    r >= BW / BH
+      ? { W: BW, H: Math.round(BW / r) }
+      : { W: Math.round(BH * r), H: BH };
   function boardDims(page) {
     const im = S.wb.bgImg[page];
     if (im && im.complete && im.naturalWidth) {
-      const r = im.naturalWidth / im.naturalHeight;
-      return r >= BW / BH
-        ? { W: BW, H: Math.round(BW / r) }
-        : { W: Math.round(BH * r), H: BH };
+      return dimsFor(im.naturalWidth / im.naturalHeight);
     }
     return { W: BW, H: BH };
   }
@@ -1956,11 +2094,15 @@
       S.wb.page = snap.page || 1;
       S.wb.pages = snap.pages || 1;
       S.wb.layers = snap.layers || {};
+      S.wb.hostView = snap.view || null;
+      S.wb.follow = true;
+      viewSent = "";
       S.wb.bg = {};
       S.wb.bgImg = {};
       Object.entries(snap.bg || {}).forEach(([pg, d]) => setBg(Number(pg), d));
     }
     applyBoard();
+    refit();
   }
   function applyBoard() {
     $("#board").hidden = !S.wb.open;
@@ -1992,7 +2134,7 @@
 
     document.querySelectorAll(".hostonly").forEach((el) => (el.hidden = !host));
     $("#c-board").hidden = !host;
-    $("#b-docoff").hidden = !(host && Object.keys(W.bg).length);
+    $("#b-docoff").hidden = $("#b-rotate").hidden = !(host && W.bg[W.page]);
     $("#c-break").hidden = !host;
     $("#c-board").classList.toggle("active", W.open);
     $("#c-pen").hidden = !(tgt && (host || S.sharing || W.allow));
@@ -2000,6 +2142,7 @@
     $("#b-clear").hidden = sf === ann ? !(host || S.sharing) : !host;
     $("#b-allow-wrap").hidden = !host;
     $("#b-allow").checked = W.allow;
+    $("#b-sync").checked = W.sync;
     $("#b-ro").hidden = draw || !sf;
     $("#btools").classList.toggle("ann", sf === ann);
     $("#btools").classList.toggle("ro", !draw);
@@ -2023,6 +2166,7 @@
     $("#b-page").textContent = `${W.page} / ${W.pages}`;
     $("#b-prev").disabled = !host || W.page <= 1;
     $("#b-next").disabled = !host || W.page >= W.pages;
+    $("#b-add").disabled = W.pages >= MAX_PAGES;
     const L = sf ? sf.layer() : "";
     $("#b-undo").disabled = !W.undo.some((u) => u.layer === L);
     $("#b-redo").disabled = !W.redo.some((u) => u.layer === L);
@@ -2177,7 +2321,9 @@
     } else if (o.t === "text") {
       c.font = `600 ${o.w}px "Plus Jakarta Sans", "Segoe UI", sans-serif`;
       c.textBaseline = "top";
-      c.fillText(o.text || "", p[0][0], p[0][1]);
+      c.translate(p[0][0], p[0][1]);
+      if (o.r) c.rotate((o.r * Math.PI) / 180); // sayfa döndürülünce yazı da döner
+      c.fillText(o.text || "", 0, 0);
     }
     c.restore();
   }
@@ -2192,7 +2338,7 @@
         if (view.page !== S.wb.page) {
           // sayfa (ya da belge) değişti: görünümü sığdırılmış hale döndür
           resetView();
-          fitBoard();
+          refit();
           return;
         }
         const d = boardDims(S.wb.page);
@@ -2276,6 +2422,7 @@
     $("#b-zin").disabled = view.z >= ZMAX - 0.001;
     $("#b-hand").classList.toggle("on", view.hand);
     $("#bwrap").classList.toggle("pannable", view.hand);
+    $("#b-follow").hidden = isHost() || !S.wb.hostView || S.wb.follow;
   }
   // soft: hareket sürerken sadece boyutu değiştir, netleştirmeyi sonraya bırak (telefonda akıcı olsun)
   function fitBoard(soft) {
@@ -2317,12 +2464,84 @@
       cv.height = ph;
     }
     redraw();
+    queueView();
   }
-  new ResizeObserver(() => fitBoard()).observe($("#bwrap"));
+  new ResizeObserver(() => refit()).observe($("#bwrap"));
+
+  /* ---- görünüm eşitleme: öğretmen baktığı bölgeyi yollar, öğrenci kendi ekranına sığdırır ---- */
+  let viewTimer = 0,
+    viewSent = "";
+  function queueView() {
+    if (viewTimer || !isHost() || !S.wb.open) return;
+    viewTimer = setTimeout(() => {
+      viewTimer = 0;
+      if (!isHost() || !S.wb.open) return;
+      const w = $("#bwrap").getBoundingClientRect(),
+        c = board.cv.getBoundingClientRect();
+      if (!c.width || !c.height) return;
+      const n = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1e4) / 1e4;
+      const rect = S.wb.sync
+        ? [
+            n((w.left - c.left) / c.width),
+            n((w.top - c.top) / c.height),
+            n((w.right - c.left) / c.width),
+            n((w.bottom - c.top) / c.height),
+          ]
+        : null;
+      const key = JSON.stringify(rect);
+      if (key !== viewSent && send({ type: "wb-view", rect })) viewSent = key;
+    }, 80);
+  }
+  // öğrenci kendi yakınlaştırmasını yaparsa takip durur ("Takip et" ile geri döner)
+  function stopFollow() {
+    if (isHost() || !S.wb.hostView || !S.wb.follow) return;
+    S.wb.follow = false;
+    syncZoomUI();
+  }
+  function applyFollow() {
+    const r = S.wb.hostView;
+    if (isHost() || !r || !S.wb.follow || !S.wb.open) return false;
+    const wr = $("#bwrap").getBoundingClientRect();
+    if (wr.width < 20 || wr.height < 20) return false;
+    finishText(true);
+    const d = boardDims(S.wb.page),
+      fit = Math.min((wr.width - 16) / d.W, (wr.height - 16) / d.H),
+      full = r[0] === 0 && r[1] === 0 && r[2] === 1 && r[3] === 1,
+      need = Math.min(
+        (wr.width - 16) / ((r[2] - r[0]) * d.W),
+        (wr.height - 16) / ((r[3] - r[1]) * d.H),
+      );
+    view.z = full ? 1 : Math.min(ZMAX, Math.max(ZMIN, need / fit));
+    view.x = (0.5 - (r[0] + r[2]) / 2) * d.W * fit * view.z;
+    view.y = (0.5 - (r[1] + r[3]) / 2) * d.H * fit * view.z;
+    view.page = S.wb.page;
+    fitBoard();
+    syncZoomUI();
+    return true;
+  }
+  function refit() {
+    if (!applyFollow()) fitBoard();
+  }
+  $("#b-follow").onclick = () => {
+    S.wb.follow = true;
+    applyFollow();
+    syncZoomUI();
+  };
+  $("#b-sync").onchange = (e) => {
+    S.wb.sync = e.target.checked;
+    queueView();
+    toast(
+      S.wb.sync
+        ? "Öğrenciler baktığın yeri görüyor"
+        : "Görünüm eşitleme kapatıldı",
+      "info",
+    );
+  };
 
   // (cx, cy) noktasındaki yer sabit kalacak şekilde yakınlaştır; verilmezse ekranın ortası
   function zoomTo(z, cx, cy) {
     finishText(true);
+    stopFollow();
     const wr = $("#bwrap").getBoundingClientRect();
     if (cx === undefined) {
       cx = wr.left + wr.width / 2;
@@ -2342,12 +2561,14 @@
   }
   function panBy(dx, dy) {
     finishText(true);
+    stopFollow();
     view.x += dx;
     view.y += dy;
     fitBoard(true);
   }
   function fitView() {
     finishText(true);
+    stopFollow();
     resetView();
     fitBoard();
     updateBoardUI();
@@ -2416,7 +2637,7 @@
     wrap.addEventListener(
       "pointerdown",
       (e) => {
-        if (e.target === $("#btext")) return;
+        if (e.target === $("#btext") || e.target === $("#b-follow")) return;
         if (e.isPrimary) {
           pts.clear();
           mode = null;
@@ -2538,13 +2759,19 @@
       );
     }
     if (o.t === "text") {
-      const w = (o.text || "").length * o.w * 0.58;
-      return (
-        x >= p[0][0] - r &&
-        x <= p[0][0] + w + r &&
-        y >= p[0][1] - r &&
-        y <= p[0][1] + o.w * 1.25 + r
-      );
+      const w = (o.text || "").length * o.w * 0.58,
+        dx = x - p[0][0],
+        dy = y - p[0][1];
+      // noktayı yazının kendi (döndürülmemiş) eksenine çevir
+      const [lx, ly] =
+        o.r === 90
+          ? [dy, -dx]
+          : o.r === 180
+            ? [-dx, -dy]
+            : o.r === 270
+              ? [-dy, dx]
+              : [dx, dy];
+      return lx >= -r && lx <= w + r && ly >= -r && ly <= o.w * 1.25 + r;
     }
     return false;
   }
@@ -2810,7 +3037,7 @@
     S.wb.bg[page] = data;
     const im = new Image();
     im.onload = () => {
-      if (page === S.wb.page) fitBoard();
+      if (page === S.wb.page) refit();
       else redraw();
     };
     im.src = data;
@@ -2925,25 +3152,51 @@
               n > 1 && toast(`Sayfa ${i}/${n} hazırlanıyor…`, "info", "doc"),
           )
         : [await imageToPage(file)];
-      send({ type: "wb-bg-clear" });
-      S.wb.bg = {};
-      S.wb.bgImg = {};
+      // Diğer sayfalara dokunma: bulunduğun sayfa(lar) boşsa oraya, değilse sona ekle
+      const used = (i) =>
+        !!S.wb.bg[i] || (S.wb.layers["p" + i] || []).length > 0;
+      let start = S.wb.page;
+      if (pages.some((_, i) => used(start + i))) {
+        start = MAX_PAGES;
+        while (start > 0 && !used(start)) start--;
+        start++;
+      }
+      const room = MAX_PAGES - start + 1;
+      if (room < 1)
+        return toast(`Sayfa sınırı (${MAX_PAGES}) doldu`, "err", "doc");
+      if (pages.length > room) {
+        pages.length = room;
+        toast(`Sayfa sınırı: dosyanın ilk ${room} sayfası eklendi`, "warn");
+      }
+      // sunucu bu sınırı aşan sayfayı kaydetmez; sessizce kaybolmasın
+      const size = [...Object.values(S.wb.bg), ...pages].reduce(
+        (n, d) => n + d.length,
+        0,
+      );
+      if (size > 32e6)
+        return toast(
+          "Tahtada belge için yer kalmadı. Bir belgeyi kaldır ya da tahtayı sıfırla.",
+          "err",
+          "doc",
+        );
+      if (!S.ws || S.ws.readyState !== 1)
+        return toast("Bağlantı yok, birazdan tekrar dene.", "err", "doc");
       view.page = null;
       pages.forEach((d, i) => {
-        setBg(i + 1, d);
-        send({ type: "wb-bg", page: i + 1, data: d });
+        setBg(start + i, d);
+        send({ type: "wb-bg", page: start + i, data: d });
       });
-      S.wb.pages = Math.max(usedPages(), pages.length);
+      S.wb.pages = Math.max(S.wb.pages, start + pages.length - 1);
       if (!S.wb.open) {
         S.wb.open = true;
         send({ type: "wb-open", open: true });
         applyBoard();
       }
-      gotoPage(1);
+      gotoPage(start);
       toast(
         pages.length > 1
-          ? `${pages.length} sayfa tahtada. Üstüne kalemle yazabilirsin`
-          : "Resim tahtada. Üstüne kalemle yazabilirsin",
+          ? `Dosya ${start}-${start + pages.length - 1}. sayfalara eklendi`
+          : `Dosya ${start}. sayfaya eklendi`,
         "ok",
         "doc",
       );
@@ -2963,39 +3216,33 @@
     e.target.value = "";
     loadDocument(f);
   };
-  function usedPages() {
-    let u = 1;
-    for (const [k, v] of Object.entries(S.wb.layers)) {
-      const m = /^p(\d+)$/.exec(k);
-      if (m && v.length) u = Math.max(u, +m[1]);
-    }
-    return u;
-  }
   function removeDocument(withDrawings) {
+    const pg = S.wb.page,
+      L = "p" + pg;
+    if (!send({ type: "wb-bg-clear", page: pg }))
+      return toast("Bağlantı yok, birazdan tekrar dene.", "err");
     if (withDrawings) {
-      for (let i = 1; i <= S.wb.pages; i++) {
-        S.wb.layers["p" + i] = [];
-        send({ type: "wb-clear", layer: "p" + i });
-      }
-      S.wb.undo = [];
-      S.wb.redo = [];
+      S.wb.layers[L] = [];
+      send({ type: "wb-clear", layer: L });
+      dropHistory(L);
     }
-    send({ type: "wb-bg-clear" });
-    S.wb.bg = {};
-    S.wb.bgImg = {};
-    S.wb.pages = usedPages();
-    if (S.wb.page > S.wb.pages) S.wb.page = S.wb.pages;
+    delete S.wb.bg[pg];
+    delete S.wb.bgImg[pg];
     view.page = null;
     updateBoardUI();
-    fitBoard();
+    redraw();
     toast("Belge kaldırıldı", "ok");
+  }
+  function dropHistory(L) {
+    S.wb.undo = S.wb.undo.filter((u) => u.layer !== L);
+    S.wb.redo = S.wb.redo.filter((u) => u.layer !== L);
   }
   $("#b-docoff").onclick = async () => {
     const c = await askDialog({
-      title: "Belge kaldırılsın mı?",
+      title: "Bu sayfadaki belge kaldırılsın mı?",
       kind: "warn",
       cancelValue: null,
-      text: "Belgenin boş sayfaları da kalkar. Üstüne yaptığın çizimleri tutabilir ya da onları da silebilirsin.",
+      text: "Diğer sayfalara dokunulmaz. Üstüne yaptığın çizimleri tutabilir ya da onları da silebilirsin.",
       buttons: [
         { label: "Vazgeç", value: null, style: "ghost" },
         { label: "Belgeyi ve çizimleri sil", value: "all", style: "danger" },
@@ -3003,6 +3250,64 @@
       ],
     });
     if (c) removeDocument(c === "all");
+  };
+
+  /* ---- sayfadaki belgeyi 90° döndür; üstündeki çizimleri sunucu birlikte döndürür ---- */
+  let rotating = 0; // üst üste basılınca aynı görüntü iki kez işlenmesin
+  $("#b-rotate").onclick = () => {
+    const page = S.wb.page,
+      im = S.wb.bgImg[page];
+    if (rotating || !isHost() || !im || !im.complete || !im.naturalWidth)
+      return;
+    finishText(true);
+    const cv = document.createElement("canvas");
+    cv.width = im.naturalHeight;
+    cv.height = im.naturalWidth;
+    const x = cv.getContext("2d");
+    x.translate(cv.width, 0);
+    x.rotate(Math.PI / 2);
+    x.drawImage(im, 0, 0);
+    const d = boardDims(page),
+      d2 = dimsFor(cv.width / cv.height);
+    let data;
+    try {
+      data = cappedJpeg(cv);
+    } catch (e) {
+      return toast(e.message, "err");
+    }
+    const msg = { type: "wb-rotate", page, data, w: d.W, h: d.H };
+    if (!send({ ...msg, w2: d2.W, h2: d2.H }))
+      return toast("Bağlantı yok, birazdan tekrar dene.", "err");
+    rotating = setTimeout(() => (rotating = 0), 5000);
+  };
+
+  function clearBoard() {
+    const W = S.wb;
+    W.layers = {};
+    W.bg = {};
+    W.bgImg = {};
+    W.page = W.pages = 1;
+    W.undo = [];
+    W.redo = [];
+    W.live.clear();
+    view.page = null;
+    updateBoardUI();
+    redraw();
+  }
+  $("#reset-board").onclick = async () => {
+    if (
+      !(await confirmDialog(
+        "Tahta sıfırlansın mı?",
+        "Bu odanın tüm sayfaları, belgesi ve çizimleri kalıcı olarak silinir.",
+        "Sıfırla",
+        true,
+      ))
+    )
+      return;
+    if (!send({ type: "wb-reset" }))
+      return toast("Bağlantı yok, birazdan tekrar dene.", "err");
+    clearBoard();
+    toast("Tahta sıfırlandı", "ok");
   };
 
   function gotoPage(n) {
@@ -3079,6 +3384,15 @@
         applyBoard();
         layout();
         break;
+      case "wb-view":
+        if (!W.hostView && m.rect) W.follow = true;
+        W.hostView = m.rect;
+        applyFollow();
+        syncZoomUI();
+        break;
+      case "wb-reset":
+        clearBoard();
+        break;
       case "wb-allow":
         W.allow = m.allow;
         toast(
@@ -3119,14 +3433,31 @@
         updateBoardUI();
         break;
       case "wb-bg-clear":
-        W.bg = {};
-        W.bgImg = {};
-        if (m.pages) W.pages = m.pages;
-        if (m.page) W.page = m.page;
+        if (m.only) {
+          delete W.bg[m.only];
+          delete W.bgImg[m.only];
+        } else {
+          W.bg = {};
+          W.bgImg = {};
+          if (m.pages) W.pages = m.pages;
+          if (m.page) W.page = m.page;
+        }
         view.page = null;
         updateBoardUI();
         redraw();
         break;
+      case "wb-rotate": {
+        clearTimeout(rotating);
+        rotating = 0;
+        const L = "p" + m.page;
+        W.layers[L] = m.objs;
+        dropHistory(L); // eski konumlara ait geri alma kayıtları geçersiz
+        setBg(m.page, m.data);
+        view.page = null;
+        updateBoardUI();
+        redraw();
+        break;
+      }
       case "wb-clear":
         W.layers[m.layer] = [];
         W.undo = W.undo.filter((u) => u.layer !== m.layer);
@@ -3151,6 +3482,172 @@
       }
     }
   }
+
+  /* ================= ders geçmişi (öğretmen) ================= */
+  async function historyApi(path, body) {
+    const r = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok)
+      throw new Error(
+        r.status === 403
+          ? "Öğretmen anahtarı yanlış"
+          : r.status === 429
+            ? "Çok fazla hatalı deneme. 10 dakika sonra tekrar dene."
+            : "Geçmiş alınamadı",
+      );
+    return r.json();
+  }
+  const trDate = (t) =>
+    new Date(t).toLocaleString("tr-TR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  const minutes = (ms) => Math.round(ms / 60000);
+  const hm = (min) =>
+    min < 60 ? `${min} dk` : `${Math.floor(min / 60)} sa ${min % 60} dk`;
+  const monthKey = (t) => {
+    const d = new Date(t);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  };
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+  function downloadCsv(rows) {
+    // "=", "+" gibi başlayan isimler Excel'de formül sayılmasın
+    const cell = (v) =>
+      `"${String(v)
+        .replace(/^([=+\-@])/, "'$1")
+        .replace(/"/g, '""')}"`;
+    const csv = [["Tarih", "Öğrenci", "Süre (dk)", "Oda"]]
+      .concat(
+        rows.map((l) => [
+          trDate(l.start),
+          l.students.join(", "),
+          minutes(l.ms),
+          l.room,
+        ]),
+      )
+      .map((r) => r.map(cell).join(";"))
+      .join("\r\n");
+    const a = el("a");
+    a.href = URL.createObjectURL(
+      new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }),
+    );
+    a.download = "ders-gecmisi.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+  async function openHistory(key) {
+    if (!key) return toast("Önce öğretmen anahtarını yaz", "warn");
+    let lessons;
+    try {
+      lessons = (await historyApi("/api/history", { key })).lessons;
+    } catch (e) {
+      return toast(e.message, "err");
+    }
+    const back = el("div", "hist-back"),
+      box = el("div", "hist");
+    const head = el("div", "hist-h"),
+      month = el("select"),
+      csv = el("button", "ghost sm", "Excel için indir (CSV)"),
+      close = el("button", "ghost sm", "Kapat"),
+      body = el("div", "hist-body");
+    head.append(el("h3", "", "Ders geçmişi"), month, csv, close);
+    box.append(head, body);
+    back.append(box);
+    document.body.append(back);
+    close.onclick = () => back.remove();
+
+    month.add(new Option("Tüm zamanlar", ""));
+    [...new Set(lessons.map((l) => monthKey(l.start)))].forEach((k) => {
+      const [y, m] = k.split("-");
+      month.add(
+        new Option(
+          new Date(y, m - 1).toLocaleString("tr-TR", {
+            month: "long",
+            year: "numeric",
+          }),
+          k,
+        ),
+      );
+    });
+    const shown = () =>
+      lessons.filter((l) => !month.value || monthKey(l.start) === month.value);
+    function render() {
+      body.textContent = "";
+      const rows = shown();
+      csv.disabled = !rows.length;
+      if (!rows.length) {
+        body.append(
+          el(
+            "p",
+            "empty",
+            "Henüz kayıtlı ders yok. 1 dakikadan kısa dersler kaydedilmez.",
+          ),
+        );
+        return;
+      }
+      const totals = new Map();
+      for (const l of rows) {
+        const name = l.students.join(", "),
+          k = name.toLocaleLowerCase("tr-TR");
+        const t = totals.get(k) || { name, n: 0, min: 0 };
+        t.n++;
+        t.min += minutes(l.ms);
+        totals.set(k, t);
+      }
+      const sum = el("div", "hist-sum");
+      for (const t of totals.values())
+        sum.append(el("span", "chip", `${t.name}: ${t.n} ders, ${hm(t.min)}`));
+      body.append(sum);
+      const table = el("table");
+      for (const l of rows) {
+        const tr = el("tr"),
+          del = el("button", "linkbtn", "Sil");
+        del.onclick = async () => {
+          if (
+            !(await confirmDialog(
+              "Kayıt silinsin mi?",
+              `${trDate(l.start)}, ${l.students.join(", ")}`,
+              "Sil",
+              true,
+            ))
+          )
+            return;
+          try {
+            await historyApi("/api/history/delete", { key, id: l.id });
+          } catch (e) {
+            return toast(e.message, "err");
+          }
+          lessons = lessons.filter((x) => x.id !== l.id);
+          render();
+        };
+        tr.append(
+          el("td", "", trDate(l.start)),
+          el("td", "", l.students.join(", ")),
+          el("td", "", hm(minutes(l.ms))),
+          el("td"),
+        );
+        tr.lastChild.append(del);
+        table.append(tr);
+      }
+      body.append(table);
+    }
+    month.onchange = render;
+    csv.onclick = () => downloadCsv(shown());
+    render();
+  }
+  $("#l-history").onclick = () => openHistory($("#key").value.trim());
+  $("#m-history").onclick = () => openHistory(S.key);
 
   /* ================= mola modu ================= */
   function beep() {
@@ -3351,7 +3848,8 @@
     S.localStream.addTrack(nt);
     S.devices[kind] = deviceId;
     if (kind === "audio") {
-      S.peers.forEach((p) => p.senders.audio.replaceTrack(nt));
+      if (S.mix) mixMic();
+      else sendAudio();
       meters.delete("me");
       watch("me", S.localStream);
     } else if (!S.sharing) {
