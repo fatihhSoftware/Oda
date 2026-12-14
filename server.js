@@ -417,6 +417,7 @@ const snapshot = (room) => ({
   view: room.wb.view,
   layers: Object.fromEntries(room.wb.layers),
   bg: Object.fromEntries(room.wb.bg),
+  bgDoc: Object.fromEntries(room.wb.bgDoc),
 });
 const jpegOk = (d) =>
   typeof d === "string" &&
@@ -632,6 +633,7 @@ wss.on("connection", (ws, req) => {
           pages: saved.pages,
           layers: saved.layers,
           bg: saved.bg, // sayfa no -> JPEG data URL (öğretmenin yüklediği PDF/resim)
+          bgDoc: saved.bgDoc, // sayfa no -> belge kimliği (aynı PDF'nin sayfaları birlikte kaldırılır)
           view: null, // öğretmenin eşitlenen görünümü
         },
         dirty: new Set(),
@@ -799,28 +801,72 @@ wss.on("connection", (ws, req) => {
         let total = d.length;
         for (const [k, v] of room.wb.bg) if (k !== pg) total += v.length;
         if (total > 32e6) break;
+        const doc =
+          typeof msg.doc === "string" && /^[a-z0-9]{4,24}$/.test(msg.doc)
+            ? msg.doc
+            : null;
         room.wb.bg.set(pg, d);
+        if (doc) room.wb.bgDoc.set(pg, doc);
+        else room.wb.bgDoc.delete(pg);
         room.wb.pages = Math.max(room.wb.pages, pg);
         markBoard(room, "bg");
         markBoard(room, "draw");
         broadcast(
           room,
-          { type: "wb-bg", page: pg, data: d, pages: room.wb.pages },
+          { type: "wb-bg", page: pg, data: d, doc, pages: room.wb.pages },
           me.id,
         );
         break;
       }
       case "wb-bg-clear": {
         if (!isHost) break;
+        // belirli sayfaların belgesi (bir PDF'nin tüm sayfaları gibi); diğer belgeler değişmez
+        if (Array.isArray(msg.list)) {
+          const list = [
+            ...new Set(
+              msg.list
+                .map((n) => parseInt(n, 10))
+                .filter((n) => n >= 1 && n <= 60),
+            ),
+          ].slice(0, 60);
+          const gone = list.filter((n) => room.wb.bg.delete(n));
+          list.forEach((n) => room.wb.bgDoc.delete(n));
+          if (!gone.length) break;
+          // sondaki boş sayfalar kalmasın; çizim ya da başka belge olan en yüksek sayfaya kadar tut
+          let used = 1;
+          for (const k of room.wb.bg.keys()) used = Math.max(used, k);
+          for (const [k, v] of room.wb.layers) {
+            const m = /^p(\d+)$/.exec(k);
+            if (m && v.length) used = Math.max(used, +m[1]);
+          }
+          if (used < room.wb.pages) room.wb.pages = used;
+          if (room.wb.page > room.wb.pages) room.wb.page = room.wb.pages;
+          markBoard(room, "bg");
+          markBoard(room, "draw");
+          broadcast(
+            room,
+            {
+              type: "wb-bg-clear",
+              list: gone,
+              pages: room.wb.pages,
+              page: room.wb.page,
+            },
+            me.id,
+          );
+          break;
+        }
         if (msg.page !== undefined) {
           // yalnız bir sayfanın belgesi; sayfa sayısı ve diğerleri değişmez
           const only = parseInt(msg.page, 10);
           if (!room.wb.bg.delete(only)) break;
+          room.wb.bgDoc.delete(only);
           markBoard(room, "bg");
+          markBoard(room, "draw");
           broadcast(room, { type: "wb-bg-clear", only }, me.id);
           break;
         }
         room.wb.bg.clear();
+        room.wb.bgDoc.clear();
         // belgeyle gelen boş sayfalar kalmasın: çizim olan en yüksek sayfaya kadar tut
         let used = 1;
         for (const [k, v] of room.wb.layers) {
@@ -960,6 +1006,7 @@ wss.on("connection", (ws, req) => {
         if (!isHost) break;
         room.wb.layers.clear();
         room.wb.bg.clear();
+        room.wb.bgDoc.clear();
         room.wb.page = room.wb.pages = 1;
         markBoard(room, "bg");
         markBoard(room, "draw");
