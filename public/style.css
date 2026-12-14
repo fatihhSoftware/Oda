@@ -171,44 +171,51 @@ input[type=text]:focus,input[type=password]:focus,input[type=number]:focus,selec
 /* ---------- beyaz tahta ---------- */
 .stage.boardmode{display:flex;gap:10px}
 .board{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px}
-.btools{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 8px;overflow-x:auto;flex:none}
-.btools .tg{display:flex;align-items:center;gap:2px;padding-right:8px;margin-right:2px;border-right:1px solid var(--line);flex:none}
-.btools .tg:last-child,.btools .tg.acts{border-right:0;margin-right:0;padding-right:0}
+/* ---------- tahta araç çubuğu: iki satır, hap biçimli gruplar, tek yükseklik ---------- */
+.btools{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 10px;overflow-x:auto;flex:none}
+.btools .tg{display:flex;align-items:center;gap:2px;padding:3px;background:var(--bg);border:1px solid var(--line);border-radius:11px;flex:none;min-height:40px}
 .btools .spacer{flex:1;min-width:8px}
-#board .btools{flex-wrap:wrap;overflow:visible;row-gap:8px;column-gap:8px;padding:8px 10px}
-.btools .brk{flex-basis:100%;height:0;margin:-2px 0}
-.btools .tg.pager{border-right:0}
-.tb{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:var(--text);flex:none}
+#board .btools{flex-wrap:wrap;overflow:visible;row-gap:8px;column-gap:8px}
+.btools .brk{flex-basis:100%;height:0;margin:0}
+.btools :focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.tb{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--text);flex:none;transition:background .12s,color .12s}
 .tb:hover{background:var(--raise)}
+.tb:active{transform:scale(.96)}
 .tb.on{background:var(--accent);color:var(--accent-ink)}
-.tb:disabled{opacity:.35;cursor:default}
-.sw{width:22px;height:22px;border-radius:50%;background:var(--c);border:2px solid transparent;margin:0 3px;flex:none;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
-.sw.on{border-color:var(--panel);box-shadow:0 0 0 2px var(--accent)}
-.sz{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:none}
-.sz i{display:block;border-radius:50%;background:var(--text)}
+.tb:disabled{opacity:.3;cursor:default;background:none}
+.sw{width:22px;height:22px;border-radius:50%;background:var(--c);border:2px solid var(--bg);margin:0 4px;flex:none;box-shadow:0 0 0 1px rgba(255,255,255,.28);transition:transform .12s}
+.sw:hover{transform:scale(1.12)}
+.sw.on{box-shadow:0 0 0 2px var(--accent)}
+.sz{width:30px;height:32px;border-radius:8px;display:grid;place-items:center;flex:none}
+.sz i{display:block;border-radius:50%;background:var(--muted)}
 .sz:hover{background:var(--raise)}
+.sz:hover i{background:var(--text)}
 .sz.on{background:var(--raise);box-shadow:inset 0 0 0 1px var(--accent)}
+.sz.on i{background:var(--text)}
 .btools.ro .tg.dr{display:none}
 .ro-note{color:var(--muted);font-weight:600;font-size:12.5px;white-space:nowrap}
-.switch{display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:12.5px;white-space:nowrap;cursor:pointer;color:var(--muted)}
+.btools .tg.zoomer{gap:0}
+.btools .tg.pager{gap:0}
+.switch{display:inline-flex;align-items:center;gap:9px;height:40px;padding:0 13px;background:var(--bg);border:1px solid var(--line);border-radius:11px;font-weight:600;font-size:12.5px;white-space:nowrap;cursor:pointer;color:var(--muted);position:relative;transition:color .12s,border-color .12s}
+.switch:hover{color:var(--text);border-color:#41506b}
 .switch input{position:absolute;opacity:0;width:0;height:0}
 .switch .knob{position:relative;width:30px;height:18px;border-radius:999px;background:var(--line);flex:none;transition:background .15s}
 .switch .knob::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--text);transition:transform .15s}
 .switch input:checked+.knob{background:var(--accent)}
 .switch input:checked+.knob::after{transform:translateX(12px);background:var(--accent-ink)}
-.switch input:focus-visible+.knob{outline:2px solid var(--accent);outline-offset:2px}
-.switch:hover{color:var(--text)}
-/* yazılı düğmeler: simge + etiket, kapat/kaldır birbirinden net ayrılır */
-.tb.pill{width:auto;padding:0 11px;display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:12.5px;white-space:nowrap}
-.tb.pill:hover{background:var(--raise)}
-.tb.pill.warn{color:#ffb4af;background:rgba(229,83,75,.10);border:1px solid rgba(229,83,75,.35)}
-.tb.pill.warn:hover{background:rgba(229,83,75,.20)}
-.tb.pill.close{background:var(--danger);color:#fff;margin-left:6px}
+.switch:has(input:checked){color:var(--text)}
+.switch:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
+/* yazılı düğmeler: simge + etiket; aynı gruptaki düğmelerle aynı yükseklik */
+.tb.pill{width:auto;height:32px;padding:0 12px;display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:12.5px;white-space:nowrap}
+.tb.pill.soft-danger{color:#ffb4af;background:rgba(229,83,75,.12)}
+.tb.pill.soft-danger:hover{background:rgba(229,83,75,.24)}
+.tb.pill.close{background:var(--danger);color:#fff;margin-left:4px}
 .tb.pill.close:hover{filter:brightness(1.1);background:var(--danger)}
-#b-doc.pill{background:var(--raise);border:1px solid var(--line)}
-#b-doc.pill:hover{border-color:#41506b}
-.btools .tg.acts{gap:4px}
-.pg{min-width:48px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums;color:var(--muted)}
+#b-doc.pill{background:var(--raise)}
+#b-doc.pill:hover{background:#2a3347}
+.btools .tg.acts{gap:2px;margin-left:auto}
+.btools .tg.acts .tb.pill.annonly{background:var(--raise)}
+.pg{min-width:56px;text-align:center;font-weight:700;font-size:13px;font-variant-numeric:tabular-nums;color:var(--text)}
 .bwrap{position:relative;flex:1;min-height:0;display:grid;place-items:center;overflow:hidden;background:#0A0C11;border-radius:12px;border:1px solid var(--line);touch-action:none}
 .bc{position:absolute;background:#fff;border-radius:4px;touch-action:none;cursor:crosshair;box-shadow:0 6px 30px rgba(0,0,0,.45)}
 .bc.t-eraser{cursor:cell}
@@ -216,7 +223,7 @@ input[type=text]:focus,input[type=password]:focus,input[type=number]:focus,selec
 .bc.ro{cursor:default}
 .bwrap.pannable,.bwrap.pannable .bc{cursor:grab}
 .bwrap.panning,.bwrap.panning .bc{cursor:grabbing}
-.tb.zpct{min-width:52px;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.tb.zpct{min-width:56px;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums}
 .btext{position:absolute;z-index:3;background:rgba(255,255,255,.92);border:1px dashed #2F6FED;border-radius:4px;padding:0 4px;color:#111;font-family:inherit;font-weight:600;min-width:120px;outline:none}
 .stage.boardmode .grid{width:240px;flex:none;height:100%;grid-template-columns:1fr!important;grid-template-rows:none!important;grid-auto-rows:135px;align-content:start;overflow:auto}
 .stage.boardmode .tile.spot{grid-column:auto;grid-row:auto}
@@ -298,7 +305,9 @@ input[type=text]:focus,input[type=password]:focus,input[type=number]:focus,selec
   #board .btools .brk{display:none}
   #board .btools .tg.acts{order:2}
   .tb.pill .lbl{display:none}
-  .tb.pill{padding:0;width:34px;justify-content:center}
+  .tb.pill{padding:0;width:32px;justify-content:center}
+  #board .btools .tg{min-height:38px}
+  .switch{height:38px;padding:0 10px}
   .tb.pill.close{margin-left:0}
   .switch{font-size:12px}
   .stage.boardmode{gap:6px}
