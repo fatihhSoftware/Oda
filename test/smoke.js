@@ -202,6 +202,18 @@ async function main() {
       (await join("a1", "Ali", "")).first.type === "wait",
     );
 
+    console.log("Ders süresi");
+    const lt = await join("s1", "Hoca", KEY);
+    check("öğretmen tekken süre başlamaz", lt.first.lesson === null);
+    await sleep(120);
+    const ls = await join("s1", "Ali", "");
+    await sleep(100);
+    check("öğrenci girince süre başlar", ls.first.lesson < 100);
+    check("öğretmene süre bildirilir", has(lt.ws, "lesson"));
+    await sleep(150);
+    const ls2 = await join("s1", "Veli", "");
+    check("sonradan giren aynı süreyi görür", ls2.first.lesson >= 200);
+
     console.log("Hatalı anahtar sınırı");
     check(
       "yanlış anahtar 1",

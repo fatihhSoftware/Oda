@@ -340,6 +340,18 @@ function cleanObj(o, by) {
   };
 }
 
+/* ---------- ders süresi: öğretmen ve en az bir öğrenci aynı anda odadayken başlar ---------- */
+const lessonMs = (room) =>
+  room.startedAt ? Date.now() - room.startedAt : null; // null: henüz başlamadı
+function startLesson(room, joinerId) {
+  if (room.startedAt) return;
+  const online = [...room.peers.values()].filter((p) => isOpen(p.ws));
+  if (!online.some((p) => p.teacher) || !online.some((p) => !p.teacher)) return;
+  room.startedAt = Date.now();
+  // katılan kişi süreyi "joined" mesajında alır, diğerlerine ayrıca bildirilir
+  broadcast(room, { type: "lesson", ms: 0 }, joinerId);
+}
+
 /* ================= WebSocket ================= */
 wss.on("connection", (ws, req) => {
   const ip = clientIp(req);
@@ -381,6 +393,7 @@ wss.on("connection", (ws, req) => {
         p.state = state;
         me = p;
         room = r;
+        startLesson(r, p.id);
         sendWs(ws, {
           type: "joined",
           resumed: true,
@@ -391,6 +404,7 @@ wss.on("connection", (ws, req) => {
           peers: [...r.peers.values()].filter((x) => x.id !== p.id).map(pub),
           wb: snapshot(r),
           brk: brkLeft(r),
+          lesson: lessonMs(r),
         });
         const q = p.queue;
         p.queue = [];
@@ -454,6 +468,7 @@ wss.on("connection", (ws, req) => {
           bg: new Map(), // sayfa no -> JPEG data URL (öğretmenin yüklediği PDF/resim)
         },
         brk: null,
+        startedAt: null,
         locked: false,
       };
       rooms.set(roomId, r);
@@ -473,6 +488,7 @@ wss.on("connection", (ws, req) => {
     if (me.teacher && !room.host) room.host = me.id;
     const others = [...room.peers.values()].map(pub);
     room.peers.set(me.id, me);
+    startLesson(room, me.id);
     sendWs(ws, {
       type: "joined",
       id: me.id,
@@ -482,6 +498,7 @@ wss.on("connection", (ws, req) => {
       peers: others,
       wb: snapshot(room),
       brk: brkLeft(room),
+      lesson: lessonMs(room),
     });
     broadcast(
       room,

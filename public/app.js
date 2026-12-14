@@ -56,6 +56,11 @@
     "chev-l": '<path d="m15 18-6-6 6-6"/>',
     "chev-r": '<path d="m9 18 6-6-6-6"/>',
     plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    "zoom-in":
+      '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/>',
+    "zoom-out":
+      '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M8 11h6"/>',
+    move: '<path d="M12 2v20"/><path d="M2 12h20"/><path d="m15 19-3 3-3-3"/><path d="m19 9 3 3-3 3"/><path d="m5 9-3 3 3 3"/><path d="m9 5 3-3 3 3"/>',
     presentation:
       '<path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5"/>',
     coffee:
@@ -390,10 +395,13 @@
     if (last && last.room === urlRoom) {
       if (last.teacher) showTeacher(true);
       if (last.reason === "ended")
-        joinMsg(`Ders sona erdi. Süre: ${last.mins} dk.`, "ok");
+        joinMsg(
+          `Ders sona erdi.${last.mins ? ` Süre: ${last.mins} dk.` : ""}`,
+          "ok",
+        );
       else if (last.reason !== "kicked")
         joinMsg(
-          `Dersten ayrıldın. Süre: ${last.mins} dk. İstersen aynı odaya tekrar girebilirsin.`,
+          `Dersten ayrıldın.${last.mins ? ` Süre: ${last.mins} dk.` : ""} İstersen aynı odaya tekrar girebilirsin.`,
           "ok",
         );
     }
@@ -886,6 +894,7 @@
           ex.pc.restartIce();
       } else addPeer(p);
     });
+    setLesson(m.lesson);
     initBoard(m.wb);
     setBreak(m.brk || 0, true);
     startHeartbeat();
@@ -1040,6 +1049,9 @@
         );
         $("#join").disabled = false;
         break;
+      case "lesson":
+        setLesson(m.ms);
+        break;
       default:
         if (String(m.type).startsWith("wb-")) wbMessage(m);
     }
@@ -1056,15 +1068,26 @@
     makeTile("me", S.name, true);
     S.tiles.get("me").video.srcObject = S.localStream;
     watch("me", S.localStream);
-    S.started = Date.now();
-    setInterval(() => {
-      const s = Math.floor((Date.now() - S.started) / 1000),
-        h = Math.floor(s / 3600),
-        m = Math.floor((s % 3600) / 60);
-      const pad = (n) => String(n).padStart(2, "0");
-      $("#timer").textContent = (h ? h + ":" : "") + pad(m) + ":" + pad(s % 60);
-    }, 1000);
+    setInterval(renderTimer, 500);
     refreshControls();
+  }
+
+  /* ---- ders süresi: başlangıcı sunucu belirler (öğretmen + öğrenci odadayken) ---- */
+  function setLesson(ms) {
+    S.started = typeof ms === "number" ? Date.now() - ms : null;
+    renderTimer();
+  }
+  function renderTimer() {
+    const el = $("#timer"),
+      s = S.started ? Math.floor((Date.now() - S.started) / 1000) : 0,
+      h = Math.floor(s / 3600),
+      m = Math.floor((s % 3600) / 60);
+    const pad = (n) => String(n).padStart(2, "0");
+    el.textContent = (h ? h + ":" : "") + pad(m) + ":" + pad(s % 60);
+    el.classList.toggle("waiting", !S.started);
+    el.title = S.started
+      ? "Ders süresi"
+      : "Süre, öğrenci derse katılınca başlar";
   }
 
   function makeTile(id, name, isLocal) {
@@ -1800,10 +1823,10 @@
     S.peers.forEach((p) => p.pc.close());
     stopStream(S.localStream);
     stopStream(S.screenStream);
-    const mins = Math.max(
-      1,
-      Math.round((Date.now() - (S.started || Date.now())) / 60000),
-    );
+    // ders hiç başlamadıysa (öğrenci gelmediyse) süre gösterilmez
+    const mins = S.started
+      ? Math.max(1, Math.round((Date.now() - S.started) / 60000))
+      : 0;
     try {
       sessionStorage.setItem(
         "oda-last",
@@ -1985,7 +2008,12 @@
 
     document
       .querySelectorAll(".tb[data-tool]")
-      .forEach((b) => b.classList.toggle("on", b.dataset.tool === W.tool));
+      .forEach((b) =>
+        b.classList.toggle(
+          "on",
+          b.dataset.tool === W.tool && !(sf === board && view.hand),
+        ),
+      );
     document
       .querySelectorAll(".sw")
       .forEach((b) => b.classList.toggle("on", b.dataset.c === W.color));
@@ -1998,6 +2026,7 @@
     const L = sf ? sf.layer() : "";
     $("#b-undo").disabled = !W.undo.some((u) => u.layer === L);
     $("#b-redo").disabled = !W.redo.some((u) => u.layer === L);
+    syncZoomUI();
   }
 
   function toggleBoard() {
@@ -2160,6 +2189,12 @@
     requestAnimationFrame(() => {
       dirty = false;
       if (S.wb.open) {
+        if (view.page !== S.wb.page) {
+          // sayfa (ya da belge) değişti: görünümü sığdırılmış hale döndür
+          resetView();
+          fitBoard();
+          return;
+        }
         const d = boardDims(S.wb.page);
         if (board._dk !== d.W + "x" + d.H) {
           fitBoard();
@@ -2222,24 +2257,229 @@
     });
     return active;
   }
-  function fitBoard() {
+  /* ---- yakınlaştırma / kaydırma (herkesin kendi görünümü; çizim koordinatları değişmez) ---- */
+  const ZMIN = 0.5,
+    ZMAX = 4;
+  // z: sığdırılmış boyuta göre oran · x,y: ortadan kayma (ekran pikseli)
+  const view = { z: 1, x: 0, y: 0, page: 1, hand: false };
+  let sharpTimer = 0;
+  function resetView() {
+    view.z = 1;
+    view.x = view.y = 0;
+    view.page = S.wb.page;
+    view.hand = false;
+    syncZoomUI();
+  }
+  function syncZoomUI() {
+    $("#b-zfit").textContent = "%" + Math.round(view.z * 100);
+    $("#b-zout").disabled = view.z <= ZMIN + 0.001;
+    $("#b-zin").disabled = view.z >= ZMAX - 0.001;
+    $("#b-hand").classList.toggle("on", view.hand);
+    $("#bwrap").classList.toggle("pannable", view.hand);
+  }
+  // soft: hareket sürerken sadece boyutu değiştir, netleştirmeyi sonraya bırak (telefonda akıcı olsun)
+  function fitBoard(soft) {
     const cv = board.cv,
-      r = $("#bwrap").getBoundingClientRect();
+      wrap = $("#bwrap"),
+      r = wrap.getBoundingClientRect();
     if (r.width < 20 || r.height < 20) return;
     const d = boardDims(S.wb.page),
       pad = 16,
-      k = Math.min((r.width - pad) / d.W, (r.height - pad) / d.H);
+      k = Math.min((r.width - pad) / d.W, (r.height - pad) / d.H) * view.z;
     const cssW = Math.floor(d.W * k),
-      cssH = Math.floor(d.H * k),
-      dpr = window.devicePixelRatio || 1;
-    board._dk = d.W + "x" + d.H;
+      cssH = Math.floor(d.H * k);
+    // sayfa kenarı ekranın içine kaçmasın
+    const mx = Math.max(0, (cssW + pad - wrap.clientWidth) / 2),
+      my = Math.max(0, (cssH + pad - wrap.clientHeight) / 2);
+    view.x = Math.min(mx, Math.max(-mx, view.x));
+    view.y = Math.min(my, Math.max(-my, view.y));
     cv.style.width = cssW + "px";
     cv.style.height = cssH + "px";
-    cv.width = Math.round(cssW * dpr);
-    cv.height = Math.round(cssH * dpr);
+    cv.style.left = Math.round((wrap.clientWidth - cssW) / 2 + view.x) + "px";
+    cv.style.top = Math.round((wrap.clientHeight - cssH) / 2 + view.y) + "px";
+    clearTimeout(sharpTimer);
+    if (soft === true) {
+      sharpTimer = setTimeout(fitBoard, 180);
+      return;
+    }
+    // çok büyük tuval telefonda belleği tüketir: piksel sayısını sınırla
+    const dpr = Math.min(
+      window.devicePixelRatio || 1,
+      Math.sqrt(8e6 / (cssW * cssH)),
+      4096 / cssW,
+      4096 / cssH,
+    );
+    board._dk = d.W + "x" + d.H;
+    const pw = Math.round(cssW * dpr),
+      ph = Math.round(cssH * dpr);
+    if (cv.width !== pw || cv.height !== ph) {
+      cv.width = pw;
+      cv.height = ph;
+    }
     redraw();
   }
-  new ResizeObserver(fitBoard).observe($("#bwrap"));
+  new ResizeObserver(() => fitBoard()).observe($("#bwrap"));
+
+  // (cx, cy) noktasındaki yer sabit kalacak şekilde yakınlaştır; verilmezse ekranın ortası
+  function zoomTo(z, cx, cy) {
+    finishText(true);
+    const wr = $("#bwrap").getBoundingClientRect();
+    if (cx === undefined) {
+      cx = wr.left + wr.width / 2;
+      cy = wr.top + wr.height / 2;
+    }
+    const a = board.cv.getBoundingClientRect(),
+      fx = (cx - a.left) / a.width,
+      fy = (cy - a.top) / a.height;
+    view.z = Math.min(ZMAX, Math.max(ZMIN, z));
+    if (Math.abs(view.z - 1) < 0.03) view.z = 1;
+    fitBoard(true);
+    const b = board.cv.getBoundingClientRect();
+    view.x += cx - (b.left + fx * b.width);
+    view.y += cy - (b.top + fy * b.height);
+    fitBoard(true);
+    syncZoomUI();
+  }
+  function panBy(dx, dy) {
+    finishText(true);
+    view.x += dx;
+    view.y += dy;
+    fitBoard(true);
+  }
+  function fitView() {
+    finishText(true);
+    resetView();
+    fitBoard();
+    updateBoardUI();
+  }
+  $("#b-zin").onclick = () => zoomTo(view.z * 1.25);
+  $("#b-zout").onclick = () => zoomTo(view.z / 1.25);
+  $("#b-zfit").onclick = fitView;
+  $("#b-hand").onclick = () => {
+    view.hand = !view.hand;
+    updateBoardUI();
+  };
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || !S.wb.open) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))
+      return;
+    if (e.key === "+" || e.key === "=") zoomTo(view.z * 1.25);
+    else if (e.key === "-") zoomTo(view.z / 1.25);
+    else if (e.key === "0") fitView();
+  });
+
+  (function bindZoomGestures() {
+    const wrap = $("#bwrap"),
+      pts = new Map(); // pointerId -> {x, y}
+    let mode = null, // "pinch" | "pan" | "tap" (izleyici)
+      last = null,
+      moved = 0;
+    const two = () => {
+      const [a, b] = [...pts.values()];
+      return {
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+        d: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+      };
+    };
+    // ilk parmağın başlattığı çizim/yazı iptal
+    const cancelStroke = () => {
+      const W = S.wb;
+      W.cur = null;
+      W.curSf = null;
+      W.erasing = false;
+      if (W.lasering) sendLaser(board, 0, 0, true);
+      W.lasering = false;
+      finishText(false);
+      redraw();
+    };
+    wrap.addEventListener(
+      "wheel",
+      (e) => {
+        const unit = e.deltaMode === 1 ? 32 : 1,
+          dx = e.deltaX * unit,
+          dy = e.deltaY * unit;
+        if (e.ctrlKey || e.metaKey) {
+          // Ctrl + tekerlek ve touchpad sıkıştırma
+          e.preventDefault();
+          const step = Math.max(-25, Math.min(25, dy));
+          zoomTo(view.z * Math.exp(-step * 0.01), e.clientX, e.clientY);
+        } else if (view.z > 1) {
+          e.preventDefault();
+          if (e.shiftKey && !dx) panBy(-dy, 0);
+          else panBy(-dx, -dy);
+        }
+      },
+      { passive: false },
+    );
+    // yakalama aşaması: hareket yakınlaştırma/kaydırma ise tuvale (çizime) ulaşmasın
+    wrap.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (e.target === $("#btext")) return;
+        if (e.isPrimary) {
+          pts.clear();
+          mode = null;
+        }
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pts.size >= 2) {
+          if (mode !== "pinch") cancelStroke();
+          mode = "pinch";
+          last = two();
+        } else if (e.button === 1 || (view.hand && e.button === 0)) {
+          mode = "pan";
+          last = { x: e.clientX, y: e.clientY };
+        } else if (!canDrawOn(board) && e.button === 0) {
+          mode = "tap";
+          moved = 0;
+          last = { x: e.clientX, y: e.clientY };
+        } else return;
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          wrap.setPointerCapture(e.pointerId);
+        } catch {}
+        if (mode === "pan") wrap.classList.add("panning");
+      },
+      true,
+    );
+    wrap.addEventListener(
+      "pointermove",
+      (e) => {
+        if (!mode || !pts.has(e.pointerId)) return;
+        e.stopPropagation();
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (mode === "pinch") {
+          if (pts.size < 2) return;
+          const n = two();
+          panBy(n.x - last.x, n.y - last.y);
+          zoomTo(view.z * (n.d / last.d), n.x, n.y);
+          last = n;
+        } else {
+          const dx = e.clientX - last.x,
+            dy = e.clientY - last.y;
+          moved += Math.abs(dx) + Math.abs(dy);
+          last = { x: e.clientX, y: e.clientY };
+          panBy(dx, dy);
+        }
+      },
+      true,
+    );
+    const up = (e) => {
+      if (!pts.delete(e.pointerId) || !mode) return;
+      e.stopPropagation();
+      if (pts.size) return; // diğer parmak kalkana kadar çizim başlamasın
+      if (mode === "tap" && moved < 8 && e.type === "pointerup")
+        toast(
+          "Çizim izni öğretmende. Öğretmen izin verince çizebilirsin.",
+          "warn",
+        );
+      mode = null;
+      wrap.classList.remove("panning");
+    };
+    wrap.addEventListener("pointerup", up, true);
+    wrap.addEventListener("pointercancel", up, true);
+  })();
 
   /* ---- isabet testi (silgi) ---- */
   function segDist(px, py, a, b) {
@@ -2491,6 +2731,7 @@
     (b) =>
       (b.onclick = () => {
         S.wb.tool = b.dataset.tool;
+        view.hand = false;
         updateBoardUI();
       }),
   );
@@ -2499,6 +2740,7 @@
       (b.onclick = () => {
         S.wb.color = b.dataset.c;
         if (S.wb.tool === "eraser" || S.wb.tool === "laser") S.wb.tool = "pen";
+        view.hand = false;
         updateBoardUI();
       }),
   );
@@ -2600,7 +2842,7 @@
     throw new Error("Sayfa çok büyük");
   }
   function fitCanvas(w, h) {
-    const k = Math.min(1800 / w, 1800 / h, 3);
+    const k = Math.min(2400 / w, 2400 / h, 4); // yakınlaştırınca net kalsın
     const cv = document.createElement("canvas");
     cv.width = Math.max(1, Math.round(w * k));
     cv.height = Math.max(1, Math.round(h * k));
@@ -2686,6 +2928,7 @@
       send({ type: "wb-bg-clear" });
       S.wb.bg = {};
       S.wb.bgImg = {};
+      view.page = null;
       pages.forEach((d, i) => {
         setBg(i + 1, d);
         send({ type: "wb-bg", page: i + 1, data: d });
@@ -2742,6 +2985,7 @@
     S.wb.bgImg = {};
     S.wb.pages = usedPages();
     if (S.wb.page > S.wb.pages) S.wb.page = S.wb.pages;
+    view.page = null;
     updateBoardUI();
     fitBoard();
     toast("Belge kaldırıldı", "ok");
@@ -2879,6 +3123,7 @@
         W.bgImg = {};
         if (m.pages) W.pages = m.pages;
         if (m.page) W.page = m.page;
+        view.page = null;
         updateBoardUI();
         redraw();
         break;
