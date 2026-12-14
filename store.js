@@ -123,8 +123,7 @@ function pruneFiles(incoming = 0) {
   }
   let total = list.reduce((n, f) => n + f.st.size, incoming);
   for (const f of list) {
-    if (total <= FILES_MAX && Date.now() - f.st.mtimeMs < FILE_KEEP_MS)
-      continue;
+    if (total <= FILES_MAX && Date.now() - f.st.mtimeMs < FILE_KEEP_MS) continue;
     total -= f.st.size;
     remove(path.join(FILES, f.id));
     remove(path.join(FILES, f.id + ".json"));

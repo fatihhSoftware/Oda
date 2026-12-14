@@ -168,6 +168,30 @@ async function main() {
       s.log.some((o) => o.type === "wb-bg-clear" && o.pages === 1),
     );
 
+    console.log("Çok sayfalı belge birlikte kaldırılır");
+    for (const n of [1, 2, 3])
+      send(t2.ws, { type: "wb-bg", page: n, data: JPG, doc: "pdfaaa11" });
+    send(t2.ws, { type: "wb-bg", page: 4, data: JPG, doc: "imgbbb22" });
+    await sleep(200);
+    check(
+      "belge kimliği öğrenciye iletilir",
+      s.log.some((o) => o.type === "wb-bg" && o.page === 2 && o.doc === "pdfaaa11"),
+    );
+    send(t2.ws, { type: "wb-bg-clear", list: [1, 2, 3] });
+    await sleep(200);
+    check(
+      "PDF'nin 3 sayfası birlikte silinir, diğer belge kalır",
+      s.log.some(
+        (o) => o.type === "wb-bg-clear" && o.list && o.list.length === 3 && o.pages === 4,
+      ),
+    );
+    send(t2.ws, { type: "wb-bg-clear", list: [4] });
+    await sleep(200);
+    check(
+      "son belge gidince sondaki boş sayfalar da kalkar",
+      s.log.some((o) => o.type === "wb-bg-clear" && o.list && o.list[0] === 4 && o.pages === 1),
+    );
+
     console.log("Sayfalar ve döndürme");
     send(t2.ws, { type: "wb-bg", page: 1, data: JPG });
     send(t2.ws, { type: "wb-bg", page: 3, data: JPG });

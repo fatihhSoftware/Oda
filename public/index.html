@@ -89,22 +89,22 @@
     <main class="stage">
       <section id="board" class="board" hidden>
         <div id="btools" class="btools">
-          <div class="tg">
+          <div class="tg dr">
             <button class="tb" data-tool="pen" title="Kalem" aria-label="Kalem"><span data-i="pen"></span></button>
             <button class="tb" data-tool="hl" title="Fosforlu kalem" aria-label="Fosforlu kalem"><span data-i="highlighter"></span></button>
             <button class="tb" data-tool="eraser" title="Silgi" aria-label="Silgi"><span data-i="eraser"></span></button>
           </div>
-          <div class="tg">
+          <div class="tg dr">
             <button class="tb" data-tool="line" title="Çizgi" aria-label="Çizgi"><span data-i="line"></span></button>
             <button class="tb" data-tool="arrow" title="Ok" aria-label="Ok"><span data-i="arrow"></span></button>
             <button class="tb" data-tool="rect" title="Dikdörtgen" aria-label="Dikdörtgen"><span data-i="square"></span></button>
             <button class="tb" data-tool="ellipse" title="Elips" aria-label="Elips"><span data-i="circle"></span></button>
             <button class="tb" data-tool="text" title="Yazı" aria-label="Yazı"><span data-i="type"></span></button>
           </div>
-          <div class="tg">
+          <div class="tg dr">
             <button class="tb" data-tool="laser" title="Lazer işaretçi" aria-label="Lazer işaretçi"><span data-i="pointer"></span></button>
           </div>
-          <div class="tg">
+          <div class="tg dr">
             <button class="sw" data-c="#111111" style="--c:#111111" aria-label="Siyah"></button>
             <button class="sw" data-c="#E5534B" style="--c:#E5534B" aria-label="Kırmızı"></button>
             <button class="sw" data-c="#2F6FED" style="--c:#2F6FED" aria-label="Mavi"></button>
@@ -112,43 +112,45 @@
             <button class="sw" data-c="#F2994A" style="--c:#F2994A" aria-label="Turuncu"></button>
             <button class="sw" data-c="#8A4FD6" style="--c:#8A4FD6" aria-label="Mor"></button>
           </div>
-          <div class="tg">
+          <div class="tg dr">
             <button class="sz" data-s="0" aria-label="İnce"><i style="width:4px;height:4px"></i></button>
             <button class="sz" data-s="1" aria-label="Orta"><i style="width:8px;height:8px"></i></button>
             <button class="sz" data-s="2" aria-label="Kalın"><i style="width:13px;height:13px"></i></button>
           </div>
-          <div class="tg">
+          <div class="tg dr">
             <button id="b-undo" class="tb" title="Geri al" aria-label="Geri al"><span data-i="undo"></span></button>
             <button id="b-redo" class="tb" title="Yinele" aria-label="Yinele"><span data-i="redo"></span></button>
           </div>
+          <span class="spacer"></span>
           <div class="tg zoomer boardonly">
             <button id="b-zout" class="tb" type="button" title="Uzaklaştır (-)" aria-label="Uzaklaştır"><span data-i="zoom-out"></span></button>
             <button id="b-zfit" class="tb zpct" type="button" title="Ekrana sığdır (0)" aria-label="Ekrana sığdır">%100</button>
             <button id="b-zin" class="tb" type="button" title="Yakınlaştır (+)" aria-label="Yakınlaştır"><span data-i="zoom-in"></span></button>
             <button id="b-hand" class="tb" type="button" title="Sayfayı kaydır" aria-label="Sayfayı kaydır"><span data-i="move"></span></button>
           </div>
-          <span class="spacer"></span>
-          <span id="b-ro" class="ro-note" hidden>Sadece izleme</span>
-          <label class="switch boardonly hostonly" title="Yakınlaştırdığın yeri öğrenciler de görür"><input id="b-sync" type="checkbox" checked> Görünümümü eşitle</label>
-          <label id="b-allow-wrap" class="switch" hidden><input id="b-allow" type="checkbox"> Öğrenciler çizebilsin</label>
+          <span class="brk boardonly"></span>
           <div class="tg pager boardonly">
             <button id="b-prev" class="tb" title="Önceki sayfa" aria-label="Önceki sayfa"><span data-i="chev-l"></span></button>
             <span id="b-page" class="pg">1 / 1</span>
             <button id="b-next" class="tb" title="Sonraki sayfa" aria-label="Sonraki sayfa"><span data-i="chev-r"></span></button>
-            <button id="b-add" class="tb hostonly" title="Yeni sayfa" aria-label="Yeni sayfa"><span data-i="plus"></span></button>
+            <button id="b-add" class="tb hostonly" title="Yeni boş sayfa" aria-label="Yeni boş sayfa"><span data-i="plus"></span></button>
           </div>
           <div class="tg boardonly hostonly">
-            <button id="b-doc" class="tb" title="PDF veya resim aç" aria-label="PDF veya resim aç"><span data-i="file"></span></button>
+            <button id="b-doc" class="tb pill" title="PDF veya resim aç" aria-label="PDF veya resim aç"><span data-i="fileplus" data-s="18"></span><span class="lbl">Belge aç</span></button>
             <button id="b-rotate" class="tb" title="Belgeyi döndür (90°)" aria-label="Belgeyi döndür" hidden><span data-i="rotate"></span></button>
-            <button id="b-docoff" class="tb" title="Belgeyi kaldır" aria-label="Belgeyi kaldır" hidden><span data-i="x"></span></button>
+            <button id="b-docoff" class="tb pill warn" title="Bu belgeyi kaldır (tüm sayfaları)" aria-label="Belgeyi kaldır" hidden><span data-i="filex" data-s="18"></span><span class="lbl">Belgeyi kaldır</span></button>
             <input id="b-file" type="file" accept="application/pdf,image/*" hidden>
           </div>
-          <div class="tg">
+          <span id="b-ro" class="ro-note" hidden>Sadece izleme</span>
+          <label class="switch boardonly hostonly" title="Yakınlaştırdığın yeri öğrenciler de görür"><input id="b-sync" type="checkbox" checked><span class="knob"></span>Görünümümü eşitle</label>
+          <label id="b-allow-wrap" class="switch" hidden><input id="b-allow" type="checkbox"><span class="knob"></span>Öğrenciler çizebilsin</label>
+          <span class="spacer"></span>
+          <div class="tg acts">
             <button id="b-save" class="tb boardonly" title="PNG olarak kaydet" aria-label="PNG olarak kaydet"><span data-i="download"></span></button>
             <button id="b-pdf" class="tb boardonly" title="Tüm sayfaları PDF olarak indir" aria-label="Tüm sayfaları PDF olarak indir"><span data-i="filedown"></span></button>
-            <button id="b-clear" class="tb hostonly" title="Sayfayı temizle" aria-label="Sayfayı temizle"><span data-i="trash"></span></button>
-            <button id="b-annoff" class="tb annonly" title="Kalemi kapat" aria-label="Kalemi kapat"><span data-i="x"></span></button>
-            <button id="b-close" class="tb hostonly boardonly" title="Tahtayı kapat" aria-label="Tahtayı kapat"><span data-i="x"></span></button>
+            <button id="b-clear" class="tb hostonly" title="Sayfayı temizle (çizimleri siler)" aria-label="Sayfayı temizle"><span data-i="trash"></span></button>
+            <button id="b-annoff" class="tb pill annonly" title="Kalemi kapat" aria-label="Kalemi kapat"><span data-i="x" data-s="16"></span><span class="lbl">Kalemi kapat</span></button>
+            <button id="b-close" class="tb pill close hostonly boardonly" title="Tahtayı kapat" aria-label="Tahtayı kapat"><span data-i="x" data-s="16"></span><span class="lbl">Tahtayı kapat</span></button>
           </div>
         </div>
         <div id="bwrap" class="bwrap">

@@ -33,6 +33,10 @@
       '<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="22" x2="2" y1="2" y2="22"/>',
     copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
     x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    filex:
+      '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m9.5 12.5 5 5"/><path d="m14.5 12.5-5 5"/>',
+    fileplus:
+      '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 12v6"/><path d="M9 15h6"/>',
     send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
     pin: '<line x1="12" x2="12" y1="17" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>',
     pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
@@ -264,6 +268,7 @@
       pages: 1,
       layers: {},
       bg: {},
+      bgDoc: {}, // sayfa -> belge kimliği (aynı PDF'nin sayfaları)
       bgImg: {},
       live: new Map(),
       lasers: new Map(),
@@ -2099,7 +2104,10 @@
       viewSent = "";
       S.wb.bg = {};
       S.wb.bgImg = {};
-      Object.entries(snap.bg || {}).forEach(([pg, d]) => setBg(Number(pg), d));
+      S.wb.bgDoc = {};
+      Object.entries(snap.bg || {}).forEach(([pg, d]) =>
+        setBg(Number(pg), d, (snap.bgDoc || {})[pg]),
+      );
     }
     applyBoard();
     refit();
@@ -3033,8 +3041,10 @@
   });
 
   /* ---------- belge / resim (PDF ve fotoğraf doğrudan tahtaya) ---------- */
-  function setBg(page, data) {
+  function setBg(page, data, doc) {
     S.wb.bg[page] = data;
+    if (doc) S.wb.bgDoc[page] = doc;
+    else delete S.wb.bgDoc[page];
     const im = new Image();
     im.onload = () => {
       if (page === S.wb.page) refit();
@@ -3182,9 +3192,11 @@
       if (!S.ws || S.ws.readyState !== 1)
         return toast("Bağlantı yok, birazdan tekrar dene.", "err", "doc");
       view.page = null;
+      const docId =
+        Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       pages.forEach((d, i) => {
-        setBg(start + i, d);
-        send({ type: "wb-bg", page: start + i, data: d });
+        setBg(start + i, d, docId);
+        send({ type: "wb-bg", page: start + i, data: d, doc: docId });
       });
       S.wb.pages = Math.max(S.wb.pages, start + pages.length - 1);
       if (!S.wb.open) {
@@ -3216,33 +3228,67 @@
     e.target.value = "";
     loadDocument(f);
   };
+  // bulunduğun sayfadaki belgenin tüm sayfaları (aynı PDF = tek belge)
+  function docPagesOf(pg) {
+    const id = S.wb.bgDoc[pg];
+    if (!id) return S.wb.bg[pg] ? [pg] : [];
+    return Object.keys(S.wb.bg)
+      .map(Number)
+      .filter((n) => S.wb.bgDoc[n] === id)
+      .sort((x, y) => x - y);
+  }
   function removeDocument(withDrawings) {
-    const pg = S.wb.page,
-      L = "p" + pg;
-    if (!send({ type: "wb-bg-clear", page: pg }))
+    const list = docPagesOf(S.wb.page);
+    if (!list.length) return;
+    if (!send({ type: "wb-bg-clear", list }))
       return toast("Bağlantı yok, birazdan tekrar dene.", "err");
-    if (withDrawings) {
-      S.wb.layers[L] = [];
-      send({ type: "wb-clear", layer: L });
-      dropHistory(L);
-    }
-    delete S.wb.bg[pg];
-    delete S.wb.bgImg[pg];
+    list.forEach((n) => {
+      if (withDrawings) {
+        const L = "p" + n;
+        S.wb.layers[L] = [];
+        send({ type: "wb-clear", layer: L });
+        dropHistory(L);
+      }
+      delete S.wb.bg[n];
+      delete S.wb.bgDoc[n];
+      delete S.wb.bgImg[n];
+    });
+    // sunucuyla aynı kural: sondaki boş sayfalar kalkar
+    let used = 1;
+    Object.keys(S.wb.bg).forEach((k) => (used = Math.max(used, +k)));
+    Object.entries(S.wb.layers).forEach(([k, v]) => {
+      const m = /^p(\d+)$/.exec(k);
+      if (m && v && v.length) used = Math.max(used, +m[1]);
+    });
+    if (used < S.wb.pages) S.wb.pages = used;
+    if (S.wb.page > S.wb.pages) S.wb.page = S.wb.pages;
     view.page = null;
     updateBoardUI();
+    refit();
     redraw();
-    toast("Belge kaldırıldı", "ok");
+    toast(
+      list.length > 1
+        ? `Belge kaldırıldı (${list.length} sayfa)`
+        : "Belge kaldırıldı",
+      "ok",
+    );
   }
   function dropHistory(L) {
     S.wb.undo = S.wb.undo.filter((u) => u.layer !== L);
     S.wb.redo = S.wb.redo.filter((u) => u.layer !== L);
   }
   $("#b-docoff").onclick = async () => {
+    const n = docPagesOf(S.wb.page).length;
+    if (!n) return;
     const c = await askDialog({
-      title: "Bu sayfadaki belge kaldırılsın mı?",
+      title: n > 1 ? `Bu belge kaldırılsın mı? (${n} sayfa)` : "Bu belge kaldırılsın mı?",
       kind: "warn",
       cancelValue: null,
-      text: "Diğer sayfalara dokunulmaz. Üstüne yaptığın çizimleri tutabilir ya da onları da silebilirsin.",
+      text:
+        (n > 1
+          ? `Bu belgenin ${n} sayfasının hepsi kaldırılır. `
+          : "") +
+        "Tahtadaki diğer belgelere dokunulmaz. Üstüne yaptığın çizimleri tutabilir ya da onları da silebilirsin.",
       buttons: [
         { label: "Vazgeç", value: null, style: "ghost" },
         { label: "Belgeyi ve çizimleri sil", value: "all", style: "danger" },
@@ -3285,6 +3331,7 @@
     const W = S.wb;
     W.layers = {};
     W.bg = {};
+    W.bgDoc = {};
     W.bgImg = {};
     W.page = W.pages = 1;
     W.undo = [];
@@ -3428,16 +3475,26 @@
         break;
       }
       case "wb-bg":
-        setBg(m.page, m.data);
+        setBg(m.page, m.data, m.doc);
         W.pages = Math.max(W.pages, m.pages || m.page);
         updateBoardUI();
         break;
       case "wb-bg-clear":
-        if (m.only) {
+        if (m.list) {
+          m.list.forEach((n) => {
+            delete W.bg[n];
+            delete W.bgDoc[n];
+            delete W.bgImg[n];
+          });
+          if (m.pages) W.pages = m.pages;
+          if (m.page) W.page = m.page;
+        } else if (m.only) {
           delete W.bg[m.only];
+          delete W.bgDoc[m.only];
           delete W.bgImg[m.only];
         } else {
           W.bg = {};
+          W.bgDoc = {};
           W.bgImg = {};
           if (m.pages) W.pages = m.pages;
           if (m.page) W.page = m.page;

@@ -173,9 +173,11 @@ input[type=text]:focus,input[type=password]:focus,input[type=number]:focus,selec
 .board{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px}
 .btools{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 8px;overflow-x:auto;flex:none}
 .btools .tg{display:flex;align-items:center;gap:2px;padding-right:8px;margin-right:2px;border-right:1px solid var(--line);flex:none}
-.btools .tg:last-child{border-right:0;margin-right:0;padding-right:0}
+.btools .tg:last-child,.btools .tg.acts{border-right:0;margin-right:0;padding-right:0}
 .btools .spacer{flex:1;min-width:8px}
-#board .btools{flex-wrap:wrap;overflow:visible;row-gap:6px}
+#board .btools{flex-wrap:wrap;overflow:visible;row-gap:8px;column-gap:8px;padding:8px 10px}
+.btools .brk{flex-basis:100%;height:0;margin:-2px 0}
+.btools .tg.pager{border-right:0}
 .tb{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:var(--text);flex:none}
 .tb:hover{background:var(--raise)}
 .tb.on{background:var(--accent);color:var(--accent-ink)}
@@ -186,12 +188,26 @@ input[type=text]:focus,input[type=password]:focus,input[type=number]:focus,selec
 .sz i{display:block;border-radius:50%;background:var(--text)}
 .sz:hover{background:var(--raise)}
 .sz.on{background:var(--raise);box-shadow:inset 0 0 0 1px var(--accent)}
-.btools.ro .tg:not(.pager):not(.zoomer):not(:last-child){display:none}
-.btools.ro .tg:not(.pager):not(.zoomer):not(:last-child) .tb,.btools.ro .sw,.btools.ro .sz,.btools.ro #b-undo,.btools.ro #b-redo{opacity:.35;pointer-events:none}
-.btools.ro #b-save,.btools.ro #b-pdf{opacity:1;pointer-events:auto}
+.btools.ro .tg.dr{display:none}
 .ro-note{color:var(--muted);font-weight:600;font-size:12.5px;white-space:nowrap}
 .switch{display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:12.5px;white-space:nowrap;cursor:pointer;color:var(--muted)}
-.switch input{accent-color:var(--accent);width:16px;height:16px}
+.switch input{position:absolute;opacity:0;width:0;height:0}
+.switch .knob{position:relative;width:30px;height:18px;border-radius:999px;background:var(--line);flex:none;transition:background .15s}
+.switch .knob::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--text);transition:transform .15s}
+.switch input:checked+.knob{background:var(--accent)}
+.switch input:checked+.knob::after{transform:translateX(12px);background:var(--accent-ink)}
+.switch input:focus-visible+.knob{outline:2px solid var(--accent);outline-offset:2px}
+.switch:hover{color:var(--text)}
+/* yazılı düğmeler: simge + etiket, kapat/kaldır birbirinden net ayrılır */
+.tb.pill{width:auto;padding:0 11px;display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:12.5px;white-space:nowrap}
+.tb.pill:hover{background:var(--raise)}
+.tb.pill.warn{color:#ffb4af;background:rgba(229,83,75,.10);border:1px solid rgba(229,83,75,.35)}
+.tb.pill.warn:hover{background:rgba(229,83,75,.20)}
+.tb.pill.close{background:var(--danger);color:#fff;margin-left:6px}
+.tb.pill.close:hover{filter:brightness(1.1);background:var(--danger)}
+#b-doc.pill{background:var(--raise);border:1px solid var(--line)}
+#b-doc.pill:hover{border-color:#41506b}
+.btools .tg.acts{gap:4px}
 .pg{min-width:48px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums;color:var(--muted)}
 .bwrap{position:relative;flex:1;min-height:0;display:grid;place-items:center;overflow:hidden;background:#0A0C11;border-radius:12px;border:1px solid var(--line);touch-action:none}
 .bc{position:absolute;background:#fff;border-radius:4px;touch-action:none;cursor:crosshair;box-shadow:0 6px 30px rgba(0,0,0,.45)}
@@ -279,6 +295,12 @@ input[type=text]:focus,input[type=password]:focus,input[type=number]:focus,selec
   #board .btools .pager{order:-2}
   #board .btools .tg.zoomer,#board .btools .tg.hostonly.boardonly{order:-1}
   #board .btools .ro-note{margin-left:auto;padding:0 6px}
+  #board .btools .brk{display:none}
+  #board .btools .tg.acts{order:2}
+  .tb.pill .lbl{display:none}
+  .tb.pill{padding:0;width:34px;justify-content:center}
+  .tb.pill.close{margin-left:0}
+  .switch{font-size:12px}
   .stage.boardmode{gap:6px}
   .stage.boardmode .grid{height:74px;grid-auto-columns:104px}
 }
