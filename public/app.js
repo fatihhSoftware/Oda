@@ -3237,38 +3237,69 @@
       .filter((n) => S.wb.bgDoc[n] === id)
       .sort((x, y) => x - y);
   }
+  // sayfaları sil, sonrakileri yukarı kaydır (sunucudaki kuralın aynısı)
+  function dropPages(drop) {
+    if (!drop || !drop.length) return;
+    const W = S.wb,
+      ds = [...drop].sort((x, y) => x - y);
+    const mp = (n) => n - ds.filter((d) => d < n).length;
+    const remap = (o) => {
+      const r = {};
+      Object.keys(o).forEach((k) => {
+        if (!ds.includes(+k)) r[mp(+k)] = o[k];
+      });
+      return r;
+    };
+    W.bg = remap(W.bg);
+    W.bgDoc = remap(W.bgDoc);
+    W.bgImg = remap(W.bgImg);
+    const layers = {};
+    Object.keys(W.layers).forEach((k) => {
+      const m = /^p(\d+)$/.exec(k);
+      if (!m) layers[k] = W.layers[k];
+      else if (!ds.includes(+m[1])) layers["p" + mp(+m[1])] = W.layers[k];
+    });
+    W.layers = layers;
+    const hist = (arr) =>
+      arr
+        .map((u) => {
+          const m = /^p(\d+)$/.exec(u.layer);
+          if (!m) return u;
+          return ds.includes(+m[1]) ? null : { ...u, layer: "p" + mp(+m[1]) };
+        })
+        .filter(Boolean);
+    W.undo = hist(W.undo);
+    W.redo = hist(W.redo);
+    W.pages = Math.max(1, W.pages - ds.length);
+    W.page = Math.min(Math.max(1, mp(W.page)), W.pages);
+  }
   function removeDocument(withDrawings) {
     const list = docPagesOf(S.wb.page);
     if (!list.length) return;
-    if (!send({ type: "wb-bg-clear", list }))
+    if (!S.ws || S.ws.readyState !== 1)
       return toast("Bağlantı yok, birazdan tekrar dene.", "err");
-    list.forEach((n) => {
-      if (withDrawings) {
+    if (withDrawings)
+      list.forEach((n) => {
         const L = "p" + n;
         S.wb.layers[L] = [];
         send({ type: "wb-clear", layer: L });
         dropHistory(L);
-      }
+      });
+    send({ type: "wb-bg-clear", list });
+    list.forEach((n) => {
       delete S.wb.bg[n];
       delete S.wb.bgDoc[n];
       delete S.wb.bgImg[n];
     });
-    // sunucuyla aynı kural: sondaki boş sayfalar kalkar
-    let used = 1;
-    Object.keys(S.wb.bg).forEach((k) => (used = Math.max(used, +k)));
-    Object.entries(S.wb.layers).forEach(([k, v]) => {
-      const m = /^p(\d+)$/.exec(k);
-      if (m && v && v.length) used = Math.max(used, +m[1]);
-    });
-    if (used < S.wb.pages) S.wb.pages = used;
-    if (S.wb.page > S.wb.pages) S.wb.page = S.wb.pages;
+    // belgesi giden ve çizimi kalmayan sayfalar silinir; çizimi olan sayfa kalır
+    dropPages(list.filter((n) => !(S.wb.layers["p" + n] || []).length));
     view.page = null;
     updateBoardUI();
     refit();
     redraw();
     toast(
       list.length > 1
-        ? `Belge kaldırıldı (${list.length} sayfa)`
+        ? `Belge kaldırıldı (${list.length} sayfa silindi)`
         : "Belge kaldırıldı",
       "ok",
     );
@@ -3281,13 +3312,14 @@
     const n = docPagesOf(S.wb.page).length;
     if (!n) return;
     const c = await askDialog({
-      title: n > 1 ? `Bu belge kaldırılsın mı? (${n} sayfa)` : "Bu belge kaldırılsın mı?",
+      title:
+        n > 1
+          ? `Bu belge kaldırılsın mı? (${n} sayfa)`
+          : "Bu belge kaldırılsın mı?",
       kind: "warn",
       cancelValue: null,
       text:
-        (n > 1
-          ? `Bu belgenin ${n} sayfasının hepsi kaldırılır. `
-          : "") +
+        (n > 1 ? `Bu belgenin ${n} sayfasının hepsi kaldırılır. ` : "") +
         "Tahtadaki diğer belgelere dokunulmaz. Üstüne yaptığın çizimleri tutabilir ya da onları da silebilirsin.",
       buttons: [
         { label: "Vazgeç", value: null, style: "ghost" },
@@ -3486,6 +3518,7 @@
             delete W.bgDoc[n];
             delete W.bgImg[n];
           });
+          dropPages(m.drop);
           if (m.pages) W.pages = m.pages;
           if (m.page) W.page = m.page;
         } else if (m.only) {

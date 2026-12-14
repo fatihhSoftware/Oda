@@ -409,6 +409,27 @@ const clearAnn = (room) => {
   room.wb.layers.set("ann", []);
   broadcast(room, { type: "wb-clear", layer: "ann" });
 };
+// sayfaları sil ve sonrakileri yukarı kaydır (belge, çizim ve sayfa sayısı birlikte)
+function dropPagesRoom(room, drop) {
+  if (!drop.length) return;
+  const mp = (n) => n - drop.filter((d) => d < n).length;
+  const W = room.wb;
+  const bg = new Map(),
+    bgDoc = new Map(),
+    layers = new Map();
+  for (const [k, v] of W.bg) if (!drop.includes(k)) bg.set(mp(k), v);
+  for (const [k, v] of W.bgDoc) if (!drop.includes(k)) bgDoc.set(mp(k), v);
+  for (const [k, v] of W.layers) {
+    const m = /^p(\d+)$/.exec(k);
+    if (!m) layers.set(k, v);
+    else if (!drop.includes(+m[1])) layers.set("p" + mp(+m[1]), v);
+  }
+  W.bg = bg;
+  W.bgDoc = bgDoc;
+  W.layers = layers;
+  W.pages = Math.max(1, W.pages - drop.length);
+  W.page = Math.min(Math.max(1, mp(W.page)), W.pages);
+}
 const snapshot = (room) => ({
   open: room.wb.open,
   allow: room.wb.allow,
@@ -832,15 +853,11 @@ wss.on("connection", (ws, req) => {
           const gone = list.filter((n) => room.wb.bg.delete(n));
           list.forEach((n) => room.wb.bgDoc.delete(n));
           if (!gone.length) break;
-          // sondaki boş sayfalar kalmasın; çizim ya da başka belge olan en yüksek sayfaya kadar tut
-          let used = 1;
-          for (const k of room.wb.bg.keys()) used = Math.max(used, k);
-          for (const [k, v] of room.wb.layers) {
-            const m = /^p(\d+)$/.exec(k);
-            if (m && v.length) used = Math.max(used, +m[1]);
-          }
-          if (used < room.wb.pages) room.wb.pages = used;
-          if (room.wb.page > room.wb.pages) room.wb.page = room.wb.pages;
+          // belgesi giden ve üstünde çizim kalmayan sayfalar tamamen silinir, sonrakiler yukarı kayar
+          const drop = gone
+            .filter((n) => !(room.wb.layers.get("p" + n) || []).length)
+            .sort((x, y) => x - y);
+          dropPagesRoom(room, drop);
           markBoard(room, "bg");
           markBoard(room, "draw");
           broadcast(
@@ -848,6 +865,7 @@ wss.on("connection", (ws, req) => {
             {
               type: "wb-bg-clear",
               list: gone,
+              drop,
               pages: room.wb.pages,
               page: room.wb.page,
             },

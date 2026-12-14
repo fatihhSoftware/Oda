@@ -175,21 +175,34 @@ async function main() {
     await sleep(200);
     check(
       "belge kimliği öğrenciye iletilir",
-      s.log.some((o) => o.type === "wb-bg" && o.page === 2 && o.doc === "pdfaaa11"),
+      s.log.some(
+        (o) => o.type === "wb-bg" && o.page === 2 && o.doc === "pdfaaa11",
+      ),
     );
     send(t2.ws, { type: "wb-bg-clear", list: [1, 2, 3] });
     await sleep(200);
     check(
       "PDF'nin 3 sayfası birlikte silinir, diğer belge kalır",
       s.log.some(
-        (o) => o.type === "wb-bg-clear" && o.list && o.list.length === 3 && o.pages === 4,
+        (o) =>
+          o.type === "wb-bg-clear" &&
+          o.list &&
+          o.list.length === 3 &&
+          o.drop.length === 3 &&
+          o.pages === 1,
       ),
     );
-    send(t2.ws, { type: "wb-bg-clear", list: [4] });
+    send(t2.ws, { type: "wb-bg-clear", list: [1] });
     await sleep(200);
     check(
       "son belge gidince sondaki boş sayfalar da kalkar",
-      s.log.some((o) => o.type === "wb-bg-clear" && o.list && o.list[0] === 4 && o.pages === 1),
+      s.log.some(
+        (o) =>
+          o.type === "wb-bg-clear" &&
+          o.list &&
+          o.list[0] === 1 &&
+          o.pages === 1,
+      ),
     );
 
     console.log("Sayfalar ve döndürme");
