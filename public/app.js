@@ -2474,7 +2474,7 @@
       r = wrap.getBoundingClientRect();
     if (r.width < 20 || r.height < 20) return;
     const d = boardDims(S.wb.page),
-      pad = 16,
+      pad = 8,
       k = Math.min((r.width - pad) / d.W, (r.height - pad) / d.H) * view.z;
     const cssW = Math.floor(d.W * k),
       cssH = Math.floor(d.H * k);
