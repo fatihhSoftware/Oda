@@ -74,6 +74,8 @@
       '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/>',
     sliders:
       '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
     maximize:
       '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
   };
@@ -82,6 +84,32 @@
   document
     .querySelectorAll("[data-i]")
     .forEach((el) => (el.innerHTML = icon(el.dataset.i, +el.dataset.s || 20)));
+
+  /* ---- koyu / aydınlık tema ---- */
+  function applyTheme(t, save) {
+    document.documentElement.setAttribute("data-theme", t);
+    if (save)
+      try {
+        localStorage.setItem("oda-theme", t);
+      } catch {}
+    const m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute("content", t === "light" ? "#F2F4F8" : "#10131A");
+    document.querySelectorAll(".theme-btn").forEach((b) => {
+      b.innerHTML = icon(t === "light" ? "moon" : "sun", 18);
+      const tip = t === "light" ? "Koyu temaya geç" : "Aydınlık temaya geç";
+      b.title = tip;
+      b.setAttribute("aria-label", tip);
+    });
+  }
+  const curTheme = () =>
+    document.documentElement.getAttribute("data-theme") === "light"
+      ? "light"
+      : "dark";
+  document.querySelectorAll(".theme-btn").forEach((b) => {
+    b.onclick = () =>
+      applyTheme(curTheme() === "light" ? "dark" : "light", true);
+  });
+  applyTheme(curTheme(), false);
 
   const initials = (n) =>
     (
@@ -274,7 +302,7 @@
       lasers: new Map(),
       tool: "pen",
       color: "#111111",
-      size: 1,
+      size: 3,
       undo: [],
       redo: [],
       cur: null,
@@ -377,7 +405,14 @@
       ? "Öğretmen girişini kapat"
       : "Öğretmen girişi";
     if (!on) $("#key").value = "";
+    syncHistoryBtn();
   }
+  // ders geçmişi düğmesi yalnız anahtar yazılınca görünür (anahtarı sunucu zaten doğrular)
+  function syncHistoryBtn() {
+    $("#l-history").hidden = !$("#key").value.trim();
+  }
+  $("#key").addEventListener("input", syncHistoryBtn);
+  $("#key").addEventListener("change", syncHistoryBtn);
   $("#teacher-toggle").onclick = () => {
     showTeacher($("#teacher-box").hidden);
     if (!$("#teacher-box").hidden) $("#key").focus();
@@ -2021,8 +2056,8 @@
   /* ================= beyaz tahta + ekran üzerine kalem ================= */
   const BW = 1600,
     BH = 900; // mantıksal genişlik/yükseklik (tüm cihazlarda aynı koordinat sistemi)
-  const SIZES = [3, 6, 12],
-    TEXT_SIZES = [28, 44, 72];
+  const SIZES = [1, 2, 3, 6, 12], // en ince … kalın
+    TEXT_SIZES = [18, 22, 28, 44, 72];
   const isHost = () => !!S.id && S.id === S.host;
   const r1 = (n) => Math.round(n * 10) / 10;
   const pad2 = (n) => String(n).padStart(2, "0");
@@ -2797,7 +2832,8 @@
 
   /* ---- işaretçi olayları (iki yüzey için ortak) ---- */
   let lastLive = 0,
-    lastPtr = 0;
+    lastPtr = 0,
+    tdrag = null; // sürüklenen yazı: {sf, o, sx, sy, p0, moved, t}
   const newId = () =>
     S.id +
     "-" +
@@ -2837,8 +2873,21 @@
         r1(((e.clientY - r.top) / r.height) * sf.H()),
       ];
     };
-    const end = () => {
+    const end = (e) => {
       const W = S.wb;
+      if (tdrag && tdrag.sf === sf) {
+        // yazı sürükleme bitti: taşındıysa son konumu gönder, taşınmadıysa düzenle
+        const d = tdrag;
+        tdrag = null;
+        cv.style.cursor = "";
+        if (d.moved) {
+          send({ type: "wb-add", layer: sf.layer(), obj: d.o });
+          updateBoardUI();
+          redraw();
+        } else if (!(e && e.type === "pointercancel") && !d.o.r)
+          openText(sf, d.o.pts[0][0], d.o.pts[0][1], d.o);
+        return;
+      }
       W.erasing = false;
       W.lasering = false;
       const c = W.cur;
@@ -2868,7 +2917,21 @@
       const [x, y] = pos(e);
       if (W.tool === "text") {
         e.preventDefault();
-        return openText(sf, x, y);
+        const o = textAt(sf, x, y);
+        if (!o) return openText(sf, x, y);
+        // var olan yazı: sürükle = taşı, tıkla = düzenle
+        finishText(true);
+        cv.setPointerCapture(e.pointerId);
+        tdrag = {
+          sf,
+          o,
+          sx: x,
+          sy: y,
+          p0: o.pts[0].slice(),
+          moved: false,
+          t: 0,
+        };
+        return;
       }
       cv.setPointerCapture(e.pointerId);
       if (W.tool === "eraser") {
@@ -2895,6 +2958,24 @@
       const W = S.wb;
       if (modeSurface() !== sf || !canDrawOn(sf)) return;
       const [x, y] = pos(e);
+      if (tdrag && tdrag.sf === sf) {
+        const dx = x - tdrag.sx,
+          dy = y - tdrag.sy;
+        if (!tdrag.moved && Math.hypot(dx, dy) < 4) return;
+        tdrag.moved = true;
+        cv.style.cursor = "grabbing";
+        const nx = Math.min(Math.max(tdrag.p0[0] + dx, 0), sf.W - 10),
+          ny = Math.min(Math.max(tdrag.p0[1] + dy, 0), sf.H() - 10);
+        tdrag.o.pts[0] = [r1(nx), r1(ny)];
+        const n = Date.now();
+        if (n - tdrag.t > 60) {
+          tdrag.t = n;
+          send({ type: "wb-add", layer: sf.layer(), obj: tdrag.o });
+        }
+        return redraw();
+      }
+      if (W.tool === "text") cv.style.cursor = textAt(sf, x, y) ? "grab" : "";
+      else if (cv.style.cursor) cv.style.cursor = "";
       if (W.tool === "laser") return sendLaser(sf, x, y);
       if (W.erasing) return eraseAt(sf, x, y);
       const c = W.cur;
@@ -2917,33 +2998,84 @@
   bindSurface(ann);
 
   /* ---- yazı aracı ---- */
-  let textDone = true;
-  function openText(sf, x, y) {
+  let textDone = true,
+    textEx = null; // düzenlenen mevcut yazı
+  const tctx = document.createElement("canvas").getContext("2d");
+  // kutu, yazıya göre büyüyüp küçülsün
+  function fitText() {
+    const inp = $("#btext"),
+      fs = parseFloat(inp.style.fontSize) || 16;
+    tctx.font = `600 ${fs}px ${getComputedStyle(inp).fontFamily}`;
+    inp.style.width =
+      Math.ceil(tctx.measureText(inp.value || "M").width + 18) + "px";
+  }
+  // imlecin altındaki, taşıyabileceğin yazı
+  function textAt(sf, x, y) {
+    const arr = layerArr(sf.layer());
+    for (let i = arr.length - 1; i >= 0; i--) {
+      const o = arr[i];
+      if (o.t === "text" && (isHost() || o.by === S.id) && hit(o, x, y, 6))
+        return o;
+    }
+    return null;
+  }
+  function openText(sf, x, y, ex) {
     finishText(true);
     const inp = $("#btext"),
       W = S.wb;
     sf.cv.parentNode.append(inp);
     const k = sf.cv.getBoundingClientRect().width / sf.W;
     inp.hidden = false;
-    inp.value = "";
+    inp.value = ex ? ex.text || "" : "";
     textDone = false;
+    textEx = ex || null;
+    if (ex) {
+      // düzenlerken asıl yazı gizlensin (iptalde geri konur)
+      const arr = layerArr(sf.layer()),
+        i = arr.findIndex((o) => o.id === ex.id);
+      if (i >= 0) arr.splice(i, 1);
+      redraw();
+    }
     inp.style.left = sf.cv.offsetLeft + x * k + "px";
     inp.style.top = sf.cv.offsetTop + y * k + "px";
-    inp.style.fontSize = TEXT_SIZES[W.size] * k + "px";
-    inp.style.color = W.color;
+    inp.style.fontSize = (ex ? ex.w : TEXT_SIZES[W.size]) * k + "px";
+    inp.style.color = ex ? ex.c : W.color;
     inp.dataset.x = x;
     inp.dataset.y = y;
     inp.dataset.sf = sf.name;
-    setTimeout(() => inp.focus(), 0);
+    fitText();
+    setTimeout(() => {
+      inp.focus();
+      if (ex) inp.select();
+    }, 0);
   }
   function finishText(save) {
     if (textDone) return;
     textDone = true;
     const inp = $("#btext"),
-      v = inp.value.trim();
+      v = inp.value.trim(),
+      ex = textEx;
+    textEx = null;
     inp.hidden = true;
+    const sf = inp.dataset.sf === "ann" ? ann : board;
+    if (ex) {
+      const L = sf.layer(),
+        arr = layerArr(L),
+        j = arr.findIndex((o) => o.id === ex.id);
+      if (save && v) {
+        const o = { ...ex, text: v };
+        if (j >= 0) arr[j] = o;
+        else arr.push(o);
+        send({ type: "wb-add", layer: L, obj: o });
+      } else if (save) {
+        // yazı tamamen silindiyse nesne de kalkar
+        send({ type: "wb-del", layer: L, ids: [ex.id] });
+      } else if (j < 0) arr.push(ex); // Esc: eski haline dön
+      updateBoardUI();
+      redraw();
+      return;
+    }
     if (save && v) {
-      const sf = inp.dataset.sf === "ann" ? ann : board;
       commit(sf, {
         id: newId(),
         t: "text",
@@ -2955,6 +3087,7 @@
       });
     }
   }
+  $("#btext").addEventListener("input", fitText);
   $("#btext").addEventListener("keydown", (e) => {
     if (e.key === "Enter") finishText(true);
     else if (e.key === "Escape") finishText(false);
